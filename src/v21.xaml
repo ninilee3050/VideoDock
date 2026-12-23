@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VideoDock  ·  영상 다운로더  2.2 Portable"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VideoDock  ·  영상 다운로더  2.3 Portable"
  Width="1080" Height="808" MinWidth="914" MinHeight="555"
  WindowStartupLocation="CenterScreen" Background="#F4F6FB" Foreground="#18243E"
  FontFamily="Segoe UI, Malgun Gothic" FontSize="14" UseLayoutRounding="True"
@@ -132,7 +132,7 @@
    <StackPanel Orientation="Horizontal">
     <Image Name="Logo" Width="42" Height="42" Margin="-1,0,10,0" RenderOptions.BitmapScalingMode="HighQuality"/>
     <TextBlock Text="VideoDock" FontFamily="Segoe UI" FontSize="26" FontWeight="Bold" VerticalAlignment="Center"/>
-    <Border Margin="9,4,0,0" CornerRadius="6" VerticalAlignment="Center" Background="#E3EBFF" Padding="7,2"><TextBlock Text="2.2  포터블" FontSize="12" FontWeight="Bold" Foreground="#2556D9"/></Border>
+    <Border Margin="9,4,0,0" CornerRadius="6" VerticalAlignment="Center" Background="#E3EBFF" Padding="7,2"><TextBlock Text="2.3  포터블" FontSize="12" FontWeight="Bold" Foreground="#2556D9"/></Border>
    </StackPanel>
   </DockPanel>
   <Grid>
@@ -264,19 +264,90 @@
  </DockPanel>
 
   <Grid Name="Overlay" Visibility="Collapsed" Background="#77202D47">
-   <Border Style="{StaticResource card}" Width="470" VerticalAlignment="Center" Padding="25,22">
-    <StackPanel>
-     <TextBlock FontSize="19" FontWeight="Bold" Text="yt-dlp 업데이트"/>
-     <TextBlock Name="Current" Foreground="{StaticResource muted}" Margin="0,7,0,15"/>
-     <TextBlock Text="유튜브 변경으로 다운로드가 안 되면 최신 수정판을 써 보세요.&#x0a;언제든 안정판으로 돌아올 수 있습니다." TextWrapping="Wrap" LineHeight="22"/>
-     <ComboBox Name="Channel" Margin="0,15,0,10" AutomationProperties.Name="업데이트 채널"/>
-     <TextBlock Name="UpdateNote" TextWrapping="Wrap" MinHeight="48" Foreground="{StaticResource muted}" FontSize="13" LineHeight="21"/>
-     <CheckBox Name="Auto" Content="시작할 때 새 버전 확인" Margin="0,5,0,8"/>
-     <DockPanel Margin="0,12,0,0" LastChildFill="False">
-      <Button Name="Apply" DockPanel.Dock="Right" Style="{StaticResource primary}" Content="확인 및 설치" Margin="10,0,0,0"/>
-      <Button Name="Back" DockPanel.Dock="Right" Content="닫기"/>
+   <Border Style="{StaticResource card}" Width="794" VerticalAlignment="Center" Margin="18" Padding="23,18">
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
+      <Button Name="Back" DockPanel.Dock="Right" Content="닫기" Style="{StaticResource small}"/>
+      <TextBlock Text="도구 업데이트" FontSize="21" FontWeight="Bold" VerticalAlignment="Center"/>
      </DockPanel>
-    </StackPanel>
+     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+      <Border Background="#EFF4FF" CornerRadius="9" Padding="12,10">
+       <StackPanel>
+        <TextBlock Name="UpdateNote" TextWrapping="Wrap" Foreground="#234FAD" FontSize="13" LineHeight="20" MaxHeight="60" TextTrimming="CharacterEllipsis"/>
+        <ProgressBar Name="UpdateProgress" Visibility="Collapsed" Height="4" Margin="0,8,0,2" Background="#D6E1FE" Foreground="{StaticResource blue}" BorderThickness="0"/>
+       </StackPanel>
+      </Border>
+      <DockPanel Margin="0,14,0,0" LastChildFill="False">
+       <Button Name="Restore" Content="이전 버전 복구" DockPanel.Dock="Left"/>
+       <Button Name="UpdateAll" DockPanel.Dock="Right" Style="{StaticResource primary}" Content="전체 업데이트" Margin="10,0,0,0"/>
+       <Button Name="CheckVersions" DockPanel.Dock="Right" Content="버전 확인"/>
+      </DockPanel>
+     </StackPanel>
+     <ScrollViewer Name="UpdateScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,3,0">
+       <DockPanel Margin="1,0,0,13">
+        <ComboBox Name="Channel" DockPanel.Dock="Right" Width="200" Height="35" AutomationProperties.Name="yt-dlp 채널"/>
+        <TextBlock VerticalAlignment="Center" Text="yt-dlp 채널" FontWeight="SemiBold" Margin="0,0,16,0"/>
+        <TextBlock Name="ChannelNote" VerticalAlignment="Center" Style="{StaticResource hint}"/>
+       </DockPanel>
+       <Border BorderBrush="#DFE5F0" BorderThickness="1" CornerRadius="10" Padding="12,4">
+        <StackPanel>
+         <Grid Margin="0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="101"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Text="도구" FontWeight="SemiBold" FontSize="13" Foreground="#52647E"/>
+          <TextBlock Grid.Column="1" Text="설치 버전" FontWeight="SemiBold" FontSize="13" Foreground="#52647E"/>
+          <TextBlock Grid.Column="2" Text="최신 버전" FontWeight="SemiBold" FontSize="13" Foreground="#52647E"/>
+          <TextBlock Grid.Column="3" Text="상태" FontWeight="SemiBold" FontSize="13" Foreground="#52647E"/>
+          <TextBlock Grid.Column="4" Text="" FontWeight="SemiBold" FontSize="13" Foreground="#52647E"/>
+         </Grid>
+         <Border Height="1" Background="#E9EDF5"/>
+         <Grid Margin="0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="101"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock Text="yt-dlp" FontWeight="Bold"/><TextBlock Text="영상 다운로드" FontSize="12" Foreground="#60728D" Margin="0,2,0,0"/></StackPanel>
+          <TextBlock Name="InstalledYt" Grid.Column="1" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="LatestYt" Grid.Column="2" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="StateYt" Grid.Column="3" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13"/>
+          <Button Name="ApplyYt" Grid.Column="4" Style="{StaticResource small}" Content="업데이트" AutomationProperties.Name="yt-dlp 업데이트"/>
+         </Grid>
+         <Border Height="1" Background="#E9EDF5"/>
+         <Grid Margin="0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="101"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock Text="Deno" FontWeight="Bold"/><TextBlock Text="스크립트 실행" FontSize="12" Foreground="#60728D" Margin="0,2,0,0"/></StackPanel>
+          <TextBlock Name="InstalledDeno" Grid.Column="1" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="LatestDeno" Grid.Column="2" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="StateDeno" Grid.Column="3" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13"/>
+          <Button Name="ApplyDeno" Grid.Column="4" Style="{StaticResource small}" Content="업데이트" AutomationProperties.Name="Deno 업데이트"/>
+         </Grid>
+         <Border Height="1" Background="#E9EDF5"/>
+         <Grid Margin="0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="101"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock Text="FFmpeg" FontWeight="Bold"/><TextBlock Text="영상·음원 변환" FontSize="12" Foreground="#60728D" Margin="0,2,0,0"/></StackPanel>
+          <TextBlock Name="InstalledFfmpeg" Grid.Column="1" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="LatestFfmpeg" Grid.Column="2" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="StateFfmpeg" Grid.Column="3" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13"/>
+          <Button Name="ApplyFfmpeg" Grid.Column="4" Style="{StaticResource small}" Content="업데이트" AutomationProperties.Name="FFmpeg 업데이트"/>
+         </Grid>
+         <Border Height="1" Background="#E9EDF5"/>
+         <Grid Margin="0,8">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="136"/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition Width="101"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
+          <StackPanel><TextBlock Text="FFprobe" FontWeight="Bold"/><TextBlock Text="파일 정보 분석" FontSize="12" Foreground="#60728D" Margin="0,2,0,0"/></StackPanel>
+          <TextBlock Name="InstalledFfprobe" Grid.Column="1" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="LatestFfprobe" Grid.Column="2" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Name="StateFfprobe" Grid.Column="3" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13"/>
+          <Button Name="ApplyFfprobe" Grid.Column="4" Style="{StaticResource small}" Content="업데이트" AutomationProperties.Name="FFprobe 업데이트"/>
+         </Grid>
+        </StackPanel>
+       </Border>
+       <WrapPanel Margin="2,14,0,0" TextElement.FontSize="13">
+        <CheckBox Name="Auto" Content="시작할 때 새 버전 확인" Margin="0,0,19,5"/>
+        <CheckBox Name="Pair" Content="FFmpeg · FFprobe 함께 업데이트" Margin="0,0,19,5" ToolTip="끄면 두 파일을 각각 업데이트할 수 있습니다."/>
+        <CheckBox Name="Backup" Content="이전 버전 백업 유지" Margin="0,0,0,5" ToolTip="마지막으로 업데이트한 도구의 직전 버전을 보관합니다. 꺼도 설치 실패 시 자동으로 복구합니다."/>
+       </WrapPanel>
+       <TextBlock Name="BackupNote" TextWrapping="Wrap" FontSize="13" Margin="2,5,0,0" Foreground="#52647E"/>
+       <TextBlock Text="설치 전 SHA-256 검증과 실행 검사를 거칩니다. 설치 실패 시 자동으로 복구합니다." FontSize="13" TextWrapping="Wrap" Foreground="#52647E" Margin="2,4,0,0"/>
+      </StackPanel>
+     </ScrollViewer>
+    </DockPanel>
    </Border>
   </Grid>
  </Grid>

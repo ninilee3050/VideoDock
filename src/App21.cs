@@ -18,9 +18,9 @@ using System.Text.RegularExpressions;
 using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("VideoDock")]
 [assembly:System.Reflection.AssemblyProduct("VideoDock")]
-[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
 public class Preferences {
-    public bool Auto=true;
+    public bool Auto=true,Backup=true,Pair=true;
     public int Threads;
     public Options Settings;
 }
@@ -28,7 +28,7 @@ public partial class DockApp {
     public Window W;
     Engine engine;
     Portable portable;
-    string root;
+    string root, savedSettings;
     JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=16777216};
     bool ready,updating,preparing,loaded;
     Process previewProcess;
@@ -97,7 +97,7 @@ public partial class DockApp {
         Box("Folder").ToolTip=Box("Folder").Text;
         Box("Start").Text=o.Start??"00:00:00";Box("End").Text=o.End??"00:01:00";
         Box("Since").Text=o.Since??"";Box("Until").Text=o.Until??"";Box("Limit").Text=o.Limit.ToString();
-        Check("Auto").IsChecked=prefs.Auto;Check("Subs").IsChecked=o.Subs;Check("Embed").IsChecked=o.Embed;
+        Check("Backup").IsChecked=prefs.Backup;Check("Pair").IsChecked=prefs.Pair;Check("Auto").IsChecked=prefs.Auto;Check("Subs").IsChecked=o.Subs;Check("Embed").IsChecked=o.Embed;
         Check("Thumb").IsChecked=o.Thumb;Check("Shorts").IsChecked=o.Shorts;Check("Clip").IsChecked=o.Clip;
         Check("Replays").IsChecked=o.Replays;
         foreach(var id in new[]{"Format","Mode","Quality","Lang","Threads"})Combo(id).SelectionChanged+=delegate{Changed();Pump();};
@@ -128,9 +128,7 @@ public partial class DockApp {
         };
         Btn("Preview").Click+=delegate{if(previewProcess!=null)InvalidatePreview();else Preview();};
         Btn("Go").Click+=delegate{AddJobs(true);};Btn("Add").Click+=delegate{AddJobs(false);};
-        Combo("Channel").SelectionChanged+=delegate{ChannelNote();};
-        Btn("Updates").Click+=delegate{Panel(true);};Btn("Back").Click+=delegate{Panel(false);};
-        Btn("Apply").Click+=delegate{Update();};
+        BindUpdates();
         W.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){if(e.Key==Key.Escape && !updating && Find<Grid>("Overlay").IsVisible)Panel(false);};
         W.Closing+=delegate(object sender,System.ComponentModel.CancelEventArgs e){
             if(updating){e.Cancel=true;Status("업데이트를 마친 뒤 종료하세요.");return;}
@@ -146,7 +144,8 @@ public partial class DockApp {
         };
         Combo("Format").SelectionChanged+=delegate{if(guide!=null)guide.SetFormat(Combo("Format").SelectedIndex);};
         LoadRecords();Changed();loaded=true;
-        if(!File.Exists(SettingsFile))SaveSettings();
+        if(File.Exists(SettingsFile))savedSettings=SettingsText();
+        else SaveSettings();
         Btn("Add").IsEnabled=Btn("Go").IsEnabled=Btn("Preview").IsEnabled=false;
         W.Loaded+=delegate{Box("Url").Focus();Prepare();};
     }
@@ -197,11 +196,18 @@ public partial class DockApp {
             Thumb=On("Thumb") || (effective&&format==7),Shorts=On("Shorts") && (!effective ||mode==2),Replays=On("Replays")&&(!effective||mode==2),
             Limit=effective && mode==0?0:limit,Since=effective && mode==0?"":Box("Since").Text.Trim(),Until=effective && mode==0?"":Box("Until").Text.Trim()};
     }
+    string SettingsText(){
+        var options=ReadOptions(false);options.Folder=portable.Store(options.Folder);
+        return json.Serialize(new Preferences{Settings=options,Threads=Combo("Threads").SelectedIndex,Auto=On("Auto"),Backup=On("Backup"),Pair=On("Pair")});
+    }
     void SaveSettings(){
         saveTimer.Stop();
         try{
-            var options=ReadOptions(false);options.Folder=portable.Store(options.Folder);
-            Portable.Atomic(SettingsFile,json.Serialize(new Preferences{Settings=options,Threads=Combo("Threads").SelectedIndex,Auto=On("Auto")}));
+            string text=SettingsText();
+            // Leave the original 2.2 file untouched until a setting actually changes.
+            if(text==savedSettings && File.Exists(SettingsFile))return;
+            Portable.Atomic(SettingsFile,text);
+            savedSettings=text;
         }
         catch(Exception e){Status("설정 저장 실패  "+e.Message,true);}
     }
@@ -235,46 +241,15 @@ public partial class DockApp {
         }catch(Exception e){if(which==generation){Show("PreviewBox",false);Status("미리보기 실패  ·  "+e.Message,true);}}
         finally{previewProcess=null;Btn("Preview").Content="미리보기";Refresh();}
     }
-    void RefreshVersion(){
-        Txt("Version").Text="yt-dlp  "+engine.Version;
-        Txt("UpdateLabel").Text="업데이트";
-        Txt("Current").Text="현재 버전  "+engine.Version+"  ·  "+(engine.Version.Split('.').Length==4?"Nightly":"Stable");
-    }
     async void Prepare(){
         preparing=true;Btn("Go").IsEnabled=false;
         try{
             await Task.Run(()=>engine.Prepare(s=>W.Dispatcher.BeginInvoke(new Action(()=>Status(s)))));
             ready=true;RefreshVersion();Btn("Preview").IsEnabled=Btn("Add").IsEnabled=true;
-            Status(portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.");
+            Status(engine.Recovered?"중단되었거나 손상된 도구를 복구했습니다.":portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.");
         }catch(Exception e){Status("준비 실패  "+e.Message,true);}
         preparing=false;Btn("Go").IsEnabled=true;Refresh();
         if(!ready){Txt("GoText").Text="다시 준비하기";return;}
-        if(On("Auto")){
-            string version=engine.Version;
-            try{
-                string tag=await Task.Run(()=>engine.Latest(version.Split('.').Length==4));
-                if(version!=engine.Version || !On("Auto"))return;
-                if(engine.Newer(tag))Txt("UpdateLabel").Text="새 버전  "+tag;
-                else Btn("Updates").ToolTip="현재 채널 최신 버전입니다.";
-            }catch(Exception e){Btn("Updates").ToolTip="자동 확인 실패  ·  "+e.Message;}
-        }
-    }
-    void ChannelNote(){
-        Txt("UpdateNote").Text=Combo("Channel").SelectedIndex==1?"수정이 빠르게 반영되지만 일부 기능이 불안정할 수 있습니다.":"공식 GitHub 배포본을 확인하고, 파일 검증 후 적용합니다.";
-    }
-    void Panel(bool visible){
-        Find<DockPanel>("Page").IsEnabled=!visible;Show("Overlay",visible);
-        if(visible){Combo("Channel").SelectedIndex=engine.Version.Split('.').Length==4?1:0;ChannelNote();Combo("Channel").Focus();}
-        else Btn("Updates").Focus();
-    }
-    async void Update(){
-        if(updating || Running>0)return;
-        bool nightly=Combo("Channel").SelectedIndex==1;
-        updating=true;Combo("Channel").IsEnabled=Btn("Apply").IsEnabled=Btn("Back").IsEnabled=false;
-        try{
-            bool changed=await Task.Run(()=>engine.Update(nightly,s=>W.Dispatcher.BeginInvoke(new Action(()=>Txt("UpdateNote").Text=s))));
-            RefreshVersion();Txt("UpdateNote").Text=changed?"yt-dlp "+engine.Version+" 적용 완료. 닫기를 누르고 사용하세요.":"선택한 채널의 최신 버전을 사용 중입니다.";
-        }catch(Exception ex){Txt("UpdateNote").Text="업데이트 실패. 기존 버전을 유지합니다. "+ex.Message;}
-        finally{updating=false;Combo("Channel").IsEnabled=Btn("Apply").IsEnabled=Btn("Back").IsEnabled=true;}
+        if(On("Auto"))CheckAll();
     }
 }

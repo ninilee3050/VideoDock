@@ -1,10 +1,14 @@
-# VideoDock 2.2 포터블
+# VideoDock 2.3 포터블
 
 Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면에서 주소를 붙여넣고 저장 형식과 폴더를 고르면 됩니다.
 
-**[VideoDock-2.2.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.2/VideoDock-2.2.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2)
+**[VideoDock-2.3.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3/VideoDock-2.3.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3)
 
 ## 실행하기
+
+**2.2에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3만 실행하세요. 2.2를 실행하면 새로 설치한 도구가 이전 버전으로 돌아갈 수 있습니다.
+
+**처음 사용할 때**는 다음 순서로 진행합니다.
 
 1. GitHub에 로그인한 뒤 위 링크에서 실행 파일 하나를 받습니다.
 2. 쓰기 가능한 빈 폴더에 EXE를 넣고 실행합니다. 필요한 도구는 자동으로 풀립니다.
@@ -20,9 +24,26 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 - 개별 영상, 재생목록, 유튜브 채널을 처리합니다. 게시일과 수량을 제한하거나 쇼츠와 지난 방송을 포함할 수 있습니다.
 - MP4, 원본 형식, MP3, WAV, FLAC, M4A, SRT 자막, JPG 썸네일 중 하나를 고릅니다.
 - 구간 지정, 자막 삽입, 미리보기, 대기열, 최대 4개 주소 동시 처리, 기록 검색과 중복 방지를 지원합니다.
-- **업데이트**에서 yt-dlp 안정판과 최신 수정판을 전환할 수 있습니다. VideoDock 자체를 교체하려면 Releases에서 EXE를 받습니다.
+- **업데이트**에서 네 도구를 관리합니다. VideoDock 자체를 교체하려면 Releases에서 새 EXE를 받습니다.
 
 다운로드 권한이 있는 콘텐츠에 사용하세요. 사이트 변경이나 로그인 요구에 따라 일부 주소는 처리되지 않을 수 있습니다.
+
+## 도구 업데이트
+
+다운로드와 미리보기가 끝나면 위쪽 **업데이트 → 버전 확인**을 누르세요. 설치 버전과 최신 버전을 비교할 수 있습니다. **시작할 때 새 버전 확인**을 켜면 앱이 열릴 때 GitHub에서 버전 정보를 확인합니다. 설치는 직접 선택할 때만 진행됩니다.
+
+![네 도구의 설치 버전과 최신 버전을 보여 주는 업데이트 창](docs/updates.png)
+
+| 도구 | 역할 | 언제 업데이트하나요? |
+| --- | --- | --- |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp/releases) | 사이트에서 영상 정보와 파일 가져오기 | 갑자기 받지 못할 때 먼저 확인하세요. 평소에는 안정판을 사용하고 필요할 때 [최신 수정판](https://github.com/yt-dlp/yt-dlp-nightly-builds/releases)으로 바꿀 수 있습니다. |
+| [Deno](https://github.com/denoland/deno/releases) | 유튜브 관련 자바스크립트 실행 | 스크립트 관련 오류가 있을 때 확인하세요. |
+| [FFmpeg와 FFprobe](https://github.com/GyanD/codexffmpeg/releases) | 영상·음성 병합과 변환, 미디어 정보 분석 | 병합이나 변환에 문제가 있을 때 확인하세요. 기본으로 같은 Windows 배포본을 사용합니다. 함께 업데이트 옵션을 끄면 개별 설치할 수 있습니다. |
+
+- 각 행의 버튼은 선택한 도구에 적용됩니다. **전체 업데이트**는 새 버전이 있는 도구와 선택한 yt-dlp 채널 변경을 한 번에 적용합니다.
+- 배포 파일 크기와 SHA-256을 GitHub 배포 정보와 대조하고 교체 전후에 실행을 검사합니다. 검증 실패 시 설치를 중지합니다. 교체 중 오류가 발생하면 이전 파일을 자동 복구하며, 강제 종료로 중단된 작업은 다음 실행 때 확인합니다.
+- **이전 버전 백업 유지**를 켜면 마지막으로 바꾼 도구의 직전 파일을 `Data/Updates`에 보관합니다. **이전 버전 복구**는 그 작업 전체를 한 번 되돌립니다. 백업 유지를 꺼도 교체 실패 시 자동 복구는 작동합니다.
+- 앱에서 **도움말 → 업데이트와 문제 해결**을 열면 오류별 안내를 읽을 수 있습니다.
 
 ## 폴더 이동과 백업
 
@@ -30,7 +51,7 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 
 ```text
 VideoDock/
-├── VideoDock-2.2.exe
+├── VideoDock-2.3.exe
 ├── Tools/          yt-dlp, Deno, FFmpeg, FFprobe, 라이선스
 ├── Data/           settings.json, history.jsonl, 업데이트 정보와 캐시
 └── Downloads/      기본 저장 위치
@@ -40,27 +61,27 @@ VideoDock/
 - 다른 PC에서는 가져온 포터블 폴더의 데이터가 우선입니다. EXE만 새로 받으면 이전 포터블 설정과 기록은 따라오지 않습니다.
 - 기존에 받았거나 외부 폴더에 저장한 파일은 별도로 옮겨야 합니다. 외부 경로는 자동으로 바뀌지 않습니다. **기본 폴더로**를 누르면 다음 작업부터 포터블 폴더 안에 저장됩니다.
 - 배포 파일과 저장소에는 개인 설정, 기록, 다운로드한 미디어가 없습니다. 사용하던 폴더를 다른 사람에게 전달할 때는 개인 데이터가 포함되는지 확인하세요.
-- [이전 버전 2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1)도 보관되어 있습니다.
+- [2.2 포터블](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2)과 [이전 버전 2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1)도 보관되어 있습니다.
 
 ## 소스에서 다시 빌드하기
 
 Windows x64에서 .NET Framework 4.8의 C# 컴파일러와 WPF를 사용합니다. 소스의 `src/` 폴더에는 C# 코드와 XAML, 아이콘, 번들 목록이 들어 있습니다.
 
-1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.2 릴리스의 원본 `VideoDock-2.2.exe`를 `build.ps1` 옆에 둡니다.
+1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3 릴리스의 원본 `VideoDock-2.3.exe`를 `build.ps1` 옆에 둡니다.
 2. 해당 폴더에서 PowerShell로 다음 명령을 실행합니다.
 
 ```powershell
 .\build.ps1
 ```
 
-스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.2.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
+스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
 
 ## 배포 파일 확인
 
-원본 EXE의 SHA-256은 `13F2D035F85247DE0E10F3FDCF2A0DF9F3C8560D10EE7E0B1FF965F1BDA492E6`입니다.
+원본 EXE의 SHA-256은 `24111C934476A477ECAF5A792C438DD8B3B0626E822BED2554546B09E012EEEA`입니다.
 
 ```powershell
-Get-FileHash .\VideoDock-2.2.exe -Algorithm SHA256
+Get-FileHash .\VideoDock-2.3.exe -Algorithm SHA256
 ```
 
 포함된 yt-dlp, Deno, FFmpeg와 FFprobe의 배포처 및 라이선스는 [출처](notices/Sources.txt)와 [고지 파일](notices/)에서 확인할 수 있습니다.
