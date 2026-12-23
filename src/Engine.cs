@@ -15,18 +15,22 @@ public class Engine {
     public string Dir, Version;
     const string VersionPattern = @"^[0-9]{4}\.[0-9]+\.[0-9]+(\.[0-9]+)?\z";
     public string Exe {get {return Path.Combine(Dir,"yt-dlp.exe");}}
-    public Engine(string root) { Dir = Path.Combine(root,"tools-1"); }
+    readonly Portable portable;
+    public Engine(Portable paths) { portable=paths;Dir=paths.Tools; }
+    string InstalledHash { get {return Path.Combine(portable.Data,"yt-dlp.sha256");} }
     public static Stream Resource(string name) { return typeof(Engine).Assembly.GetManifestResourceStream(name); }
     public static string Hash(string path) {
         using(var file=File.OpenRead(path))
         using(var sha=SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(file)).Replace("-","").ToLowerInvariant();
     }
-    static string CheckVersion(string file) {
-        using(var p=Process.Start(new ProcessStartInfo(file,"--ignore-config --no-plugin-dirs --version"){
+    string CheckVersion(string file) {
+        var info=new ProcessStartInfo(file,"--ignore-config --no-plugin-dirs --version"){
             UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true,
             WorkingDirectory=Path.GetDirectoryName(file)
-        })){
+        };
+        portable.Configure(info);
+        using(var p=Process.Start(info)){
             if(!p.WaitForExit(45000)){ try {p.Kill();} catch{} throw new IOException("yt-dlp 실행 시간이 초과되었습니다."); }
             string version=p.StandardOutput.ReadToEnd().Trim();
             if(p.ExitCode!=0 || !Regex.IsMatch(version,VersionPattern)) throw new IOException("yt-dlp 버전을 확인할 수 없습니다. 보안 프로그램의 차단 여부를 확인하세요.");
@@ -44,15 +48,20 @@ public class Engine {
                 string file=Path.Combine(Dir,name);
                 if(File.Exists(file)){
                     if(name=="yt-dlp.exe"){
-                        try { Version=CheckVersion(file); continue; } catch(IOException) {}
+                        var hash=Hash(file);
+                        if(hash==spec[2] || (File.Exists(InstalledHash) && File.ReadAllText(InstalledHash).Trim()==hash)){
+                            try { Version=CheckVersion(file); continue; } catch(IOException) {}
+                        }
                     } else if(new FileInfo(file).Length==long.Parse(spec[1]) && Hash(file)==spec[2]) continue;
                 }
                 if(name.EndsWith(".exe")) status(name+" 준비 중…");
-                string temp=file+".tmp";
-                using(var input=z.GetEntry(name).Open())
-                using(var output=File.Create(temp)) input.CopyTo(output);
-                if(Hash(temp)!=spec[2])throw new IOException(name+" 파일이 손상되었습니다. EXE를 다시 받아 주세요.");
-                if(File.Exists(file)) File.Replace(temp,file,null); else File.Move(temp,file);
+                string temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+                try{
+                    using(var input=z.GetEntry(name).Open())
+                    using(var output=File.Create(temp)) input.CopyTo(output);
+                    if(Hash(temp)!=spec[2])throw new IOException(name+" 파일이 손상되었습니다. EXE를 다시 받아 주세요.");
+                    Portable.Replace(temp,file);
+                } finally {if(File.Exists(temp))File.Delete(temp);}
             }
         }
         if(Version==null) Version=CheckVersion(Exe);
@@ -62,7 +71,7 @@ public class Engine {
         public Client(int timeoutMs=30000){
             timeout=timeoutMs;
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-            Headers[HttpRequestHeader.UserAgent]="VideoDock/2.0";
+            Headers[HttpRequestHeader.UserAgent]="VideoDock/2.2";
             Encoding=Encoding.UTF8;
         }
         protected override WebRequest GetWebRequest(Uri uri){
@@ -120,7 +129,8 @@ public class Engine {
                 status("파일 무결성과 실행 버전 확인 중…");
                 if("sha256:"+Hash(temp)!=digest || CheckVersion(temp)!=tag)
                     throw new IOException("배포 파일 검증에 실패했습니다.");
-                File.Replace(temp,Exe,null);
+                Portable.Atomic(InstalledHash,digest.Substring(7));
+                Portable.Replace(temp,Exe);
                 Version=tag;
                 return true;
             }

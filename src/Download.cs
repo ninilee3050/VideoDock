@@ -251,7 +251,7 @@ public static class Download
                 }
                 if (process.ExitCode != 0 || !File.Exists(temp)) throw new IOException("구간 자막을 별도 SRT 파일로 저장했지만 영상에 넣지 못했습니다.");
             }
-            File.Replace(temp, video, null);
+            Portable.Replace(temp, video);
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch {} }
     }

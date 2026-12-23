@@ -114,14 +114,14 @@ public partial class DockApp {
         }
         return Digest(!String.IsNullOrEmpty(id)?"youtube "+id:link);
     }
-    static string Profile(Options o){
-        return Digest(String.Join("|",o.Folder.TrimEnd('\\').ToUpperInvariant(),o.Format,o.Format<2?o.Quality:0,o.Subs,o.Subs?o.Language:0,o.Thumb,o.Embed,o.Clip?o.Start+"-"+o.End:""));
+    string Profile(Options o){
+        return Digest(String.Join("|",portable.Store(o.Folder).TrimEnd('\\').ToUpperInvariant(),o.Format,o.Format<2?o.Quality:0,o.Subs,o.Subs?o.Language:0,o.Thumb,o.Embed,o.Clip?o.Start+"-"+o.End:""));
     }
     string RecordsFile{get{return Path.Combine(root,"history.jsonl");}}
     void LoadRecords(){
         try{
             if(File.Exists(RecordsFile))foreach(string line in File.ReadLines(RecordsFile).Reverse()){
-                try{var r=json.Deserialize<Record>(line);if(r!=null && !String.IsNullOrWhiteSpace(r.FileName))records.Add(r);}catch{}
+                try{var r=json.Deserialize<Record>(line);if(r!=null && !String.IsNullOrWhiteSpace(r.FileName))records.Add(portable.ConvertPaths(r,false));}catch{}
             }
         }catch(Exception e){Status(e.Message,true);}
         Find<ListBox>("History").ItemsSource=records;Find<ListBox>("Jobs").ItemsSource=jobs;
@@ -145,7 +145,7 @@ public partial class DockApp {
         Btn("HistoryTab").Content="다운로드 기록  "+records.Count;
     }
     void RewriteRecords(){
-        try{Atomic(RecordsFile,String.Concat(records.Reverse().Select(x=>json.Serialize(x)+"\n")));}
+        try{Portable.Atomic(RecordsFile,String.Concat(records.Reverse().Select(x=>json.Serialize(portable.ConvertPaths(x,true))+"\n")));}
         catch(Exception e){Status("기록 저장 오류  "+e.Message,true);}
         FilterRecords();
     }
@@ -259,8 +259,10 @@ public partial class DockApp {
     }
     Process Tool(string args){
         var p=new Process();
+        args="--cache-dir \""+Path.Combine(portable.Cache,"yt-dlp")+"\" "+args;
         p.StartInfo=new ProcessStartInfo(engine.Exe,args){UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=engine.Dir,
             RedirectStandardOutput=true,RedirectStandardError=true,StandardOutputEncoding=Encoding.UTF8,StandardErrorEncoding=Encoding.UTF8};
+        portable.Configure(p.StartInfo);
         return p;
     }
     async Task<int> Execute(Process p,Action<string> line){
@@ -305,7 +307,7 @@ public partial class DockApp {
                 var rcd=new Record{Title=item.Title,FileName=file,Files=captions.Concat(thumbs).ToArray(),Profile=j.Profile,
                     When=DateTime.Now.ToString("yyyy.MM.dd  HH:mm"),Key=incomplete?null:item.Key,Source=incomplete||o.Mode!=0?null:j.Source};
                 records.Insert(0,rcd);
-                try{File.AppendAllText(RecordsFile,json.Serialize(rcd)+"\n");}catch(Exception ex){j.Note(ex.Message);Status("기록을 저장하지 못했습니다. "+ex.Message,true);}
+                try{File.AppendAllText(RecordsFile,json.Serialize(portable.ConvertPaths(rcd,true))+"\n");}catch(Exception ex){j.Note(ex.Message);Status("기록을 저장하지 못했습니다. "+ex.Message,true);}
             }
             FilterRecords();
             if(j.Stopping){j.State="중지";j.Info="작업을 중지했습니다.";}

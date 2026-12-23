@@ -8,4 +8,7 @@ settings.json
 history.jsonl
 folder.txt
 tools-*/
+Data/
+Tools/
+Downloads/
 .vs/

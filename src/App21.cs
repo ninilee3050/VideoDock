@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("VideoDock")]
 [assembly:System.Reflection.AssemblyProduct("VideoDock")]
-[assembly:System.Reflection.AssemblyVersion("2.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.2.0.0")]
 public class Preferences {
     public bool Auto=true;
     public int Threads;
@@ -27,6 +27,7 @@ public class Preferences {
 public partial class DockApp {
     public Window W;
     Engine engine;
+    Portable portable;
     string root;
     JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=16777216};
     bool ready,updating,preparing,loaded;
@@ -46,38 +47,26 @@ public partial class DockApp {
     void Choices(string id,int index,params string[] choices){
         ComboBox box=Combo(id); box.ItemsSource=choices; box.SelectedIndex=index>=0 && index<choices.Length?index:0;
     }
-    static string Root {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VideoDock");}}
+    static string Root {get{return AppDomain.CurrentDomain.BaseDirectory;}}
     [STAThread] public static void Main(){
         bool owner;
         using(var mutex=new Mutex(true,@"Local\VideoDock_DF66CE95_A24B_4C20_B822_BDDC52B63CB9",out owner)){
             if(!owner){MessageBox.Show("VideoDock이 이미 실행 중입니다. 작업 표시줄에서 확인해 주세요.","VideoDock");return;}
             try{
                 var app=new Application();
-                var dock=new DockApp(Root);
+                var dock=new DockApp(Root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VideoDock"));
                 app.Run(dock.W);
             }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"VideoDock 실행 오류");}
         }
-    }
-    [DllImport("shell32.dll")] static extern int SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)]Guid id,uint flags,IntPtr token,out IntPtr path);
-    static string Downloads(){
-        IntPtr p;
-        if(SHGetKnownFolderPath(new Guid("374DE290-123F-4565-9164-39C4925E467B"),0,IntPtr.Zero,out p)==0){
-            try{return Marshal.PtrToStringUni(p);}finally{Marshal.FreeCoTaskMem(p);}
-        }
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Downloads");
     }
     class Owner:Forms.IWin32Window {
         public IntPtr Handle{get;private set;}
         public Owner(Window w){Handle=new System.Windows.Interop.WindowInteropHelper(w).Handle;}
     }
     string SettingsFile{get{return Path.Combine(root,"settings.json");}}
-    void Atomic(string file,string data){
-        string tmp=file+".tmp";
-        File.WriteAllText(tmp,data,new UTF8Encoding(false));
-        if(File.Exists(file))File.Replace(tmp,file,null);else File.Move(tmp,file);
-    }
-    public DockApp(string folder){
-        root=folder;Directory.CreateDirectory(root);engine=new Engine(root);
+    public DockApp(string folder,string legacy){
+        portable=new Portable(folder,legacy,json);
+        root=portable.Data;engine=new Engine(portable);
         using(var s=Engine.Resource("ui"))W=(Window)XamlReader.Load(s);
         using(var s=Engine.Resource("icon")){
             var img=new IconBitmapDecoder(s,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
@@ -86,7 +75,7 @@ public partial class DockApp {
         W.Height=Math.Min(W.Height,SystemParameters.WorkArea.Height-8);
         W.Width=Math.Min(W.Width,SystemParameters.WorkArea.Width-8);
         Preferences prefs=null;
-        try{if(File.Exists(SettingsFile))prefs=json.Deserialize<Preferences>(File.ReadAllText(SettingsFile));}catch{}
+        if(File.Exists(SettingsFile))prefs=json.Deserialize<Preferences>(File.ReadAllText(SettingsFile));
         if(prefs==null)prefs=new Preferences();
         var o=prefs.Settings??new Options();
         Choices("Format",o.Format,FormatNames);
@@ -95,9 +84,16 @@ public partial class DockApp {
         Choices("Mode",o.Mode,Modes);
         Choices("Threads",prefs.Threads,"1개 (순차)","2개","3개","4개");
         Choices("Channel",0,"안정판 (Stable)","최신 수정판 (Nightly)");
-        var old=Path.Combine(root,"folder.txt");
-        try{if(o.Folder==null && File.Exists(old))o.Folder=File.ReadAllText(old);}catch{}
-        Box("Folder").Text=String.IsNullOrWhiteSpace(o.Folder)?Downloads():o.Folder;
+        string destination=portable.Downloads;
+        if(!String.IsNullOrWhiteSpace(o.Folder)){
+            try{destination=portable.Resolve(o.Folder);}
+            catch(InvalidDataException){destination=portable.Downloads;}
+            catch(ArgumentException){destination=portable.Downloads;}
+            catch(NotSupportedException){destination=portable.Downloads;}
+            catch(PathTooLongException){destination=portable.Downloads;}
+        }
+        Box("Folder").Text=destination;
+        Btn("DefaultFolder").Click+=delegate{Box("Folder").Text=portable.Downloads;};
         Box("Folder").ToolTip=Box("Folder").Text;
         Box("Start").Text=o.Start??"00:00:00";Box("End").Text=o.End??"00:01:00";
         Box("Since").Text=o.Since??"";Box("Until").Text=o.Until??"";Box("Limit").Text=o.Limit.ToString();
@@ -150,6 +146,7 @@ public partial class DockApp {
         };
         Combo("Format").SelectionChanged+=delegate{if(guide!=null)guide.SetFormat(Combo("Format").SelectedIndex);};
         LoadRecords();Changed();loaded=true;
+        if(!File.Exists(SettingsFile))SaveSettings();
         Btn("Add").IsEnabled=Btn("Go").IsEnabled=Btn("Preview").IsEnabled=false;
         W.Loaded+=delegate{Box("Url").Focus();Prepare();};
     }
@@ -179,7 +176,9 @@ public partial class DockApp {
         Check("Thumb").IsEnabled=format!=7;
         Check("Clip").IsEnabled=format<6;
         Show("Filters",mode!=0);Show("ChannelFilters",mode==2);Show("Times",format<6 && On("Clip"));
-        Box("Folder").ToolTip=Box("Folder").Text;UpdateInput();
+        Box("Folder").ToolTip=Box("Folder").Text;
+        Show("ExternalFolder",!portable.Store(Box("Folder").Text.Trim().Trim('"')).StartsWith(@".\"));
+        UpdateInput();
         if(loaded){InvalidatePreview();saveTimer.Stop();saveTimer.Start();}
     }
     Options ReadOptions(bool effective){
@@ -200,7 +199,10 @@ public partial class DockApp {
     }
     void SaveSettings(){
         saveTimer.Stop();
-        try{Atomic(SettingsFile,json.Serialize(new Preferences{Settings=ReadOptions(false),Threads=Combo("Threads").SelectedIndex,Auto=On("Auto")}));}
+        try{
+            var options=ReadOptions(false);options.Folder=portable.Store(options.Folder);
+            Portable.Atomic(SettingsFile,json.Serialize(new Preferences{Settings=options,Threads=Combo("Threads").SelectedIndex,Auto=On("Auto")}));
+        }
         catch(Exception e){Status("설정 저장 실패  "+e.Message,true);}
     }
     void InvalidatePreview(){
@@ -243,7 +245,7 @@ public partial class DockApp {
         try{
             await Task.Run(()=>engine.Prepare(s=>W.Dispatcher.BeginInvoke(new Action(()=>Status(s)))));
             ready=true;RefreshVersion();Btn("Preview").IsEnabled=Btn("Add").IsEnabled=true;
-            Status("같은 설정으로 이미 저장한 파일은 건너뜁니다.");
+            Status(portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.");
         }catch(Exception e){Status("준비 실패  "+e.Message,true);}
         preparing=false;Btn("Go").IsEnabled=true;Refresh();
         if(!ready){Txt("GoText").Text="다시 준비하기";return;}
