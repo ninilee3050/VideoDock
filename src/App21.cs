@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("VideoDock")]
 [assembly:System.Reflection.AssemblyProduct("VideoDock")]
-[assembly:System.Reflection.AssemblyVersion("2.3.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.2.0")]
 public class Preferences {
     public bool Auto=true,Backup=true,Pair=true;
     public int Threads;
@@ -64,6 +64,25 @@ public partial class DockApp {
         public Owner(Window w){Handle=new System.Windows.Interop.WindowInteropHelper(w).Handle;}
     }
     string SettingsFile{get{return Path.Combine(root,"settings.json");}}
+    readonly List<string> startupNotes=new List<string>();
+    void MirrorSettings(string text){
+        try{Portable.Atomic(SettingsFile+".bak",text);}
+        catch(Exception e){Status("설정 백업 실패  "+e.Message,true);}
+    }
+    Preferences LoadPreferences(){
+        if(!File.Exists(SettingsFile))return new Preferences();
+        var prefs=Portable.ReadJson<Preferences>(SettingsFile,json);
+        if(prefs!=null){
+            if(!File.Exists(SettingsFile+".bak"))MirrorSettings(File.ReadAllText(SettingsFile));
+            return prefs;
+        }
+        Portable.PreserveDamaged(SettingsFile);
+        prefs=Portable.ReadJson<Preferences>(SettingsFile+".bak",json);
+        startupNotes.Add(prefs==null?"손상된 설정을 보관하고 기본값으로 시작했습니다.":"손상된 설정을 보관하고 백업에서 복원했습니다.");
+        prefs=prefs??new Preferences();
+        Portable.Atomic(SettingsFile,json.Serialize(prefs));
+        return prefs;
+    }
     public DockApp(string folder,string legacy){
         portable=new Portable(folder,legacy,json);
         root=portable.Data;engine=new Engine(portable);
@@ -74,9 +93,7 @@ public partial class DockApp {
         }
         W.Height=Math.Min(W.Height,SystemParameters.WorkArea.Height-8);
         W.Width=Math.Min(W.Width,SystemParameters.WorkArea.Width-8);
-        Preferences prefs=null;
-        if(File.Exists(SettingsFile))prefs=json.Deserialize<Preferences>(File.ReadAllText(SettingsFile));
-        if(prefs==null)prefs=new Preferences();
+        var prefs=LoadPreferences();
         var o=prefs.Settings??new Options();
         Choices("Format",o.Format,FormatNames);
         Choices("Quality",o.Quality,"최고 화질","8K 이하","4K 이하","1440p 이하","1080p 이하","720p 이하","480p 이하","360p 이하");
@@ -197,8 +214,14 @@ public partial class DockApp {
             Limit=effective && mode==0?0:limit,Since=effective && mode==0?"":Box("Since").Text.Trim(),Until=effective && mode==0?"":Box("Until").Text.Trim()};
     }
     string SettingsText(){
-        var options=ReadOptions(false);options.Folder=portable.Store(options.Folder);
-        return json.Serialize(new Preferences{Settings=options,Threads=Combo("Threads").SelectedIndex,Auto=On("Auto"),Backup=On("Backup"),Pair=On("Pair")});
+        var o=ReadOptions(false);o.Folder=portable.Store(o.Folder);
+        // Serialize a write-only projection. Deserializing older JSON can
+        // reorder the reflection cache of Preferences and Options at runtime.
+        return json.Serialize(new{
+            Auto=On("Auto"),Backup=On("Backup"),Pair=On("Pair"),Threads=Combo("Threads").SelectedIndex,
+            Settings=new{o.Folder,o.Start,o.End,o.Since,o.Until,o.Format,o.Quality,o.Language,o.Mode,
+                o.Limit,o.Subs,o.Thumb,o.Embed,o.Shorts,o.Replays,o.Clip}
+        });
     }
     void SaveSettings(){
         saveTimer.Stop();
@@ -208,6 +231,7 @@ public partial class DockApp {
             if(text==savedSettings && File.Exists(SettingsFile))return;
             Portable.Atomic(SettingsFile,text);
             savedSettings=text;
+            MirrorSettings(text);
         }
         catch(Exception e){Status("설정 저장 실패  "+e.Message,true);}
     }
@@ -246,7 +270,8 @@ public partial class DockApp {
         try{
             await Task.Run(()=>engine.Prepare(s=>W.Dispatcher.BeginInvoke(new Action(()=>Status(s)))));
             ready=true;RefreshVersion();Btn("Preview").IsEnabled=Btn("Add").IsEnabled=true;
-            Status(engine.Recovered?"중단되었거나 손상된 도구를 복구했습니다.":portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.");
+            if(engine.Recovered)startupNotes.Add("중단되었거나 손상된 도구를 복구했습니다.");
+            Status(startupNotes.Count!=0?String.Join(" ",startupNotes):portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.",startupNotes.Count!=0);
         }catch(Exception e){Status("준비 실패  "+e.Message,true);}
         preparing=false;Btn("Go").IsEnabled=true;Refresh();
         if(!ready){Txt("GoText").Text="다시 준비하기";return;}

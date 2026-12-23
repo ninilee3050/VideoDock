@@ -17,11 +17,19 @@ using System.Security.Cryptography;
 public class Record {
     public string Title{get;set;}
     public string FileName{get;set;}
-    [ScriptIgnore] public string Name{get{return Path.GetFileName(FileName);}}
+    [ScriptIgnore] public bool Unresolved;
+    [ScriptIgnore] public string Name{get{return Unresolved?"경로 확인 필요 · 폴더 경로를 줄여 주세요.":Path.GetFileName(FileName);}}
     public string When{get;set;}
-    public string Source, Profile, Key;
+    public string Source, Profile, Key, Origin, OutputTag;
+    public bool Collection;
     public string[] Files;
-    public bool Exists(){return File.Exists(FileName) && (Files==null || Files.All(File.Exists));}
+    public static bool NonEmpty(string path){
+        if(String.IsNullOrWhiteSpace(path))return false;
+        try{var f=new FileInfo(path);return f.Exists && f.Length>0;}
+        catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
+        catch(ArgumentException){return false;}catch(NotSupportedException){return false;}
+    }
+    public bool Exists(){return !Unresolved && NonEmpty(FileName) && (Files==null || Files.All(NonEmpty));}
 }
 class Output {
     public string Title, Key, Path;
@@ -37,6 +45,8 @@ class Job : INotifyPropertyChanged {
     public bool Indeterminate{get;set;}
     public string State="대기";
     public bool Partial,SubtitleLimited;
+    public int Batch;
+    public DateTime StartedUtc;
     public string Badge{get{return Running && !Indeterminate ? Value.ToString("0")+"%" : State=="완료" && Partial?"일부 저장":State;}}
     public string ActionText{get{return Running?"중지":State=="대기"?"시작":State=="완료"?"폴더 열기":"다시 시도";}}
     public bool Running{get{return State=="진행 중" || State=="중지 중" || State=="마무리";}}
@@ -53,8 +63,9 @@ class Job : INotifyPropertyChanged {
     public void Change(){if(PropertyChanged!=null)PropertyChanged(this,new PropertyChangedEventArgs(""));}
     public void Note(string s){if(Log.Count>500)Log.RemoveRange(0,100);Log.Add(s);}
     public void Reset(){
+        StartedUtc=DateTime.UtcNow;
         State="진행 중";Info="영상 정보 확인 중…";Indeterminate=true;Value=0;Current=null;Result=null;
-        Stopping=Error=Partial=SubtitleLimited=false;Items.Clear();Log.Clear();Change();
+        Stopping=Error=Partial=SubtitleLimited=false;index="";Items.Clear();Log.Clear();Change();
     }
     static bool Limited(string line){
         return Regex.IsMatch(line,@"\bHTTP(?: Error| status(?: code)?)?[: ]+429\b|\bToo Many Requests\b",RegexOptions.IgnoreCase);
@@ -113,6 +124,7 @@ public partial class DockApp {
     readonly ObservableCollection<Job> jobs=new ObservableCollection<Job>();
     readonly ObservableCollection<Record> records=new ObservableCollection<Record>();
     bool pumping,started,closing;
+    int batch;
     static string Digest(string s){
         using(var h=SHA256.Create())return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(s))).Replace("-","");
     }
@@ -132,16 +144,12 @@ public partial class DockApp {
     }
     string RecordsFile{get{return Path.Combine(root,"history.jsonl");}}
     void LoadRecords(){
-        try{
-            if(File.Exists(RecordsFile))foreach(string line in File.ReadLines(RecordsFile).Reverse()){
-                try{var r=json.Deserialize<Record>(line);if(r!=null && !String.IsNullOrWhiteSpace(r.FileName))records.Add(portable.ConvertPaths(r,false));}catch{}
-            }
-        }catch(Exception e){Status(e.Message,true);}
+        LoadHistory();
         Find<ListBox>("History").ItemsSource=records;Find<ListBox>("Jobs").ItemsSource=jobs;
         Box("Search").TextChanged+=delegate{FilterRecords();};
         Btn("ForgetAll").Click+=delegate{
             if(records.Count>0 && MessageBox.Show(W,"다운로드 기록을 모두 지울까요? 저장한 파일은 유지됩니다.","VideoDock",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes){
-                records.Clear();RewriteRecords();
+                DeleteHistory(null);
             }
         };
         Btn("QueueTab").Click+=delegate{Tabs(false);};Btn("HistoryTab").Click+=delegate{Tabs(true);};
@@ -157,11 +165,6 @@ public partial class DockApp {
         Show("NoHistory",view.IsEmpty);
         Btn("HistoryTab").Content="다운로드 기록  "+records.Count;
     }
-    void RewriteRecords(){
-        try{Portable.Atomic(RecordsFile,String.Concat(records.Reverse().Select(x=>json.Serialize(portable.ConvertPaths(x,true))+"\n")));}
-        catch(Exception e){Status("기록 저장 오류  "+e.Message,true);}
-        FilterRecords();
-    }
     void Tabs(bool history){
         Show("HistoryPanel",history);Show("QueuePanel",!history);
         foreach(var s in new[]{"QueueTab","HistoryTab"}){
@@ -174,8 +177,11 @@ public partial class DockApp {
         var b=e.OriginalSource as Button;if(b==null)return;
         var r=b.DataContext as Record;var j=b.DataContext as Job;string tag=b.Tag as string;
         if(r!=null){
-            if(tag=="Forget"){records.Remove(r);RewriteRecords();}
-            if(tag=="Reveal")OpenFolder(Path.GetDirectoryName(r.FileName));
+            if(tag=="Forget")DeleteHistory(r);
+            if(tag=="Reveal"){
+                if(r.Unresolved)Status("폴더 경로를 줄이고 다시 실행하세요. 원래 기록은 보관됩니다.",true);
+                else OpenFolder(Path.GetDirectoryName(r.FileName));
+            }
         }
         if(j==null)return;
         if(tag=="Log")ShowLog(j);
@@ -185,7 +191,7 @@ public partial class DockApp {
         if(j.State=="완료"){OpenFolder(j.Result==null?j.O.Folder:Path.GetDirectoryName(j.Result));return;}
         if(j.State!="대기" && jobs.Any(x=>x!=j && (x.Running||x.State=="대기") && x.Fingerprint==j.Fingerprint)){Status("같은 작업이 대기열에 있습니다.");return;}
         j.State="대기";j.Info="순서를 기다리고 있습니다.";j.Change();
-        if(!started)jobs.Move(jobs.IndexOf(j),0);
+        if(!started){batch++;jobs.Move(jobs.IndexOf(j),0);}
         started=true;Pump();
     }
     void ShowLog(Job j){
@@ -216,7 +222,11 @@ public partial class DockApp {
                 }
                 Directory.CreateDirectory(o.Folder);
                 string profile=Profile(o);
-                var known=new HashSet<string>(records.Where(r=>o.Mode==0 && r.Profile==profile && r.Source!=null && r.Exists()).Select(r=>r.Source));
+                var known=new HashSet<string>();
+                if(o.Mode==0)foreach(var r in records.Where(r=>r.Profile==profile && r.Exists())){
+                    if(r.Source!=null)known.Add(r.Source);
+                    if(r.Key!=null)known.Add(Digest(r.Key));
+                }
                 foreach(string link in links){
                     string src=SourceID(link,o.Mode);
                     string fp=src+profile+"|"+o.Mode+"|"+o.Shorts+"|"+o.Replays+"|"+o.Limit+"|"+o.Since+"|"+o.Until;
@@ -231,7 +241,7 @@ public partial class DockApp {
             Tabs(false); Refresh();
             if(links.Length>0)Status(added+"개 추가"+(skips==0?"":"  ·  중복 "+skips+"개 건너뜀")+(start||started?"":"  ·  다운로드 시작을 누르세요."));
             else if(!start || !jobs.Any(j=>j.State=="대기")){Status("주소를 한 줄에 하나씩 입력하세요.",true);Box("Url").Focus();return;}
-            if(start)started=true;
+            if(start && !started){batch++;started=true;}
             Pump();
         }catch(Exception e){Status(e.Message,true);}
     }
@@ -242,7 +252,7 @@ public partial class DockApp {
             while(Running<=Combo("Threads").SelectedIndex){
                 var inUse=new HashSet<string>(jobs.Where(x=>x.Running).Select(x=>x.Source));
                 var j=jobs.FirstOrDefault(x=>x.State=="대기" && !inUse.Contains(x.Source));if(j==null)break;
-                Run(j);
+                j.Batch=batch;Run(j);
             }
             if(Running==0 && !jobs.Any(x=>x.State=="대기"))started=false;
             Refresh();
@@ -290,8 +300,10 @@ public partial class DockApp {
         string archive=null;
         try{
             Options o=j.O;
-            string args=Download.Args(j.Url,engine.Dir,o,false);
-            var ids=records.Where(r=>r.Key!=null && r.Profile==j.Profile && r.Exists()).Select(r=>r.Key).Distinct().ToArray();
+            PrepareRetry(j);
+            string tag=OutputTag(j);
+            string args=Download.Args(j.Url,engine.Dir,o,false,tag);
+            var ids=records.Where(r=>o.Mode!=0 && r.Key!=null && r.Profile==j.Profile && r.Exists()).Select(r=>r.Key).Distinct().ToArray();
             if(ids.Length>0){
                 archive=Path.Combine(root,"seen-"+Guid.NewGuid().ToString("N")+".txt");
                 File.WriteAllLines(archive,ids,new UTF8Encoding(false));
@@ -302,67 +314,19 @@ public partial class DockApp {
                 j.Process=p;code=await Execute(p,j.Line);j.Process=null;
             }
             if(code!=0 && code!=101 && !j.Stopping)j.Error=true;
-            int saved=0,partial=0,missingSubs=0,missingThumbs=0;
-            j.State="마무리";j.Indeterminate=true;j.Change();
-            foreach(var item in j.Items){
-                // Do not add a failed single media conversion to the history
-                // even if yt-dlp also printed an intermediate path.
-                if(o.Format<6 && j.Error && o.Mode==0)continue;
-                if(o.Clip && o.Format<6 && o.Subs && item.Subs.Length>0 && File.Exists(item.Path)){
-                    try{item.Subs=await Task.Run(()=>Download.SyncClip(engine.Dir,item.Path,item.Subs,o));}
-                    catch(Exception ex){j.Error=true;j.Note("자막 처리 오류  "+ex.Message);item.Subs=new string[0];}
-                }
-                var captions=item.Subs.Where(NonEmpty).ToArray();
-                var thumbs=item.Thumbs.Where(NonEmpty).ToArray();
-                string file=o.Format==6?captions.FirstOrDefault():o.Format==7?thumbs.FirstOrDefault():item.Path;
-                if(!NonEmpty(file))continue;
-                saved++;j.Result=file;
-                bool missingCaption=o.Subs && captions.Length<(o.Language==3?2:1);
-                bool missingThumb=o.Thumb && thumbs.Length==0;
-                if(missingCaption)missingSubs++;
-                if(missingThumb)missingThumbs++;
-                bool incomplete=missingCaption||missingThumb;
-                if(incomplete)partial++;
-                if(records.Any(r=>String.Equals(r.FileName,file,StringComparison.OrdinalIgnoreCase) && r.Profile==j.Profile && r.Exists() && (r.Source!=null || o.Mode!=0 || incomplete)))continue;
-                var rcd=new Record{Title=item.Title,FileName=file,Files=captions.Concat(thumbs).ToArray(),Profile=j.Profile,
-                    When=DateTime.Now.ToString("yyyy.MM.dd  HH:mm"),Key=incomplete?null:item.Key,Source=incomplete||o.Mode!=0?null:j.Source};
-                records.Insert(0,rcd);
-                try{File.AppendAllText(RecordsFile,json.Serialize(portable.ConvertPaths(rcd,true))+"\n");}catch(Exception ex){j.Note(ex.Message);Status("기록을 저장하지 못했습니다. "+ex.Message,true);}
-            }
-            FilterRecords();
-            if(j.Stopping){j.State="중지";j.Info="작업을 중지했습니다.";}
-            else if(j.Error){j.State="실패";j.Info=(saved>0?saved+"개 저장  ·  ":"")+Job.Hint(j.Log);}
-            else if(saved==0){
-                bool skipped=j.Items.Count==0 && (ids.Length>0 || o.Mode!=0);
-                j.State=skipped?"완료":"실패";
-                j.Info=skipped?"조건에 맞는 새 항목이 없습니다.":o.Format==6?"선택한 언어의 자막이 없습니다.":o.Format==7?"저장할 썸네일이 없습니다.":"저장된 파일이 없습니다. 상세 기록을 확인하세요.";
-            }else{
-                j.State="완료";j.Info=saved>1?saved+"개 저장":Path.GetFileName(j.Result);
-                if(partial>0){
-                    j.Partial=true;
-                    string what=o.Mode!=0?saved+"개":o.Format<2?"영상":o.Format<6?"음원":o.Format==6?"자막":"썸네일";
-                    string why=missingSubs==0?"":j.SubtitleLimited?"자막 요청 제한(429)":"자막 누락";
-                    if(missingThumbs>0)why+=(why==""?"":" · ")+"썸네일 누락";
-                    j.Info=what+" 저장 · "+why;
-                    j.Note(j.Info);
-                    if(missingSubs>0)j.Note("나중에 같은 주소로 ‘자막만 (SRT)’을 선택하면 영상 없이 자막만 요청합니다.");
-                }
-            }
+            j.State="마무리";j.Info="저장된 파일 확인 중…";j.Indeterminate=true;j.Change();
+            var result=await Task.Run(()=>InspectOutputs(j,engine.Dir,tag));
+            FinishJob(j,result);
         }catch(Exception e){j.Note(e.Message);j.State=j.Stopping?"중지":"실패";j.Info=e.Message;}
         finally{
             if(archive!=null)try{File.Delete(archive);}catch{}
             j.Process=null;j.Change();Refresh();
             if(closing){if(Running==0)W.Close();}
             else{Pump();if(!started && Running==0 && !j.Stopping){
-                bool failed=jobs.Any(x=>x.State=="실패");
-                bool partialSave=jobs.Any(x=>x.State=="완료" && x.Partial);
-                Status(failed?"실패한 작업의 상세 기록을 확인하세요.":partialSave?"일부 파일을 저장하지 못했습니다. 대기열의 ‘상세’를 확인하세요.":"대기열 처리가 끝났습니다.",failed);
+                bool failed=jobs.Any(x=>x.Batch==j.Batch && x.State=="실패");
+                bool partialSave=jobs.Any(x=>x.Batch==j.Batch && x.State=="완료" && x.Partial);
+                Status(failed?"실패한 작업의 상세 기록을 확인하세요.":partialSave?"일부 항목을 저장하지 못했습니다. 대기열의 ‘상세’를 확인하세요.":"대기열 처리가 끝났습니다.",failed);
             }}
         }
-    }
-    static bool NonEmpty(string path){
-        if(String.IsNullOrEmpty(path))return false;
-        var file=new FileInfo(path);
-        return file.Exists && file.Length>0;
     }
 }

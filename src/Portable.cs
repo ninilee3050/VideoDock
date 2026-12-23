@@ -31,7 +31,7 @@ public sealed class Portable {
                 if(!String.IsNullOrEmpty(legacy)){
                     string old=Path.Combine(legacy,"settings.json");
                     if(!File.Exists(settings) && File.Exists(old)){
-                        var pref=json.Deserialize<Preferences>(File.ReadAllText(old));
+                        var pref=ReadJson<Preferences>(old,json);
                         if(pref!=null){
                             if(pref.Settings==null)pref.Settings=new Options();
                             pref.Settings.Folder=Store(Downloads);
@@ -48,7 +48,8 @@ public sealed class Portable {
             }
             Directory.CreateDirectory(Cache);Directory.CreateDirectory(Temp);
             if(!File.Exists(Path.Combine(Tools,marker)))Atomic(Path.Combine(Tools,marker),"VideoDock tools 1");
-            using(var f=new FileStream(Path.Combine(Data,"history.jsonl"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.Read)){}
+            string file=Path.Combine(Data,"history.jsonl");
+            if(!File.Exists(file))using(File.Open(file,FileMode.CreateNew,FileAccess.Write,FileShare.Read)){}
         }catch(UnauthorizedAccessException e){
             throw new IOException("이 위치에 파일을 쓸 수 없습니다. 쓰기 가능한 전용 폴더에 EXE를 넣고 실행하세요.\n"+Home,e);
         }
@@ -80,6 +81,7 @@ public sealed class Portable {
     public Record ConvertPaths(Record r,bool store){
         Func<string,string> convert=store?(Func<string,string>)Store:Resolve;
         return new Record{Title=r.Title,When=r.When,Source=r.Source,Profile=r.Profile,Key=r.Key,
+            Origin=r.Origin,OutputTag=r.OutputTag,Collection=r.Collection,
             FileName=convert(r.FileName),Files=r.Files==null?null:r.Files.Select(convert).ToArray()};
     }
     public void Configure(ProcessStartInfo info){
@@ -95,8 +97,24 @@ public sealed class Portable {
         if(!MoveFileEx(source,target,1|8))throw new Win32Exception(Marshal.GetLastWin32Error());
     }
     public static void Atomic(string file,string data){
+        AtomicBytes(file,new UTF8Encoding(false).GetBytes(data));
+    }
+    public static void AtomicBytes(string file,byte[] data){
         string tmp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try{File.WriteAllText(tmp,data,new UTF8Encoding(false));Replace(tmp,file);}
+        try{File.WriteAllBytes(tmp,data);Replace(tmp,file);}
         finally{if(File.Exists(tmp))File.Delete(tmp);}
+    }
+    // Only malformed data is recoverable this way. Never overwrite a file
+    // that cannot be read because of a lock or other temporary I/O error.
+    public static T ReadJson<T>(string file,JavaScriptSerializer json) where T:class{
+        if(!File.Exists(file))return null;
+        string text=File.ReadAllText(file);
+        try{return json.Deserialize<T>(text);}
+        catch(ArgumentException){}catch(InvalidOperationException){}catch(FormatException){}
+        catch(OverflowException){}catch(InvalidCastException){}
+        return null;
+    }
+    public static void PreserveDamaged(string file){
+        File.Copy(file,file+".damaged-"+Guid.NewGuid().ToString("N").Substring(0,12),false);
     }
 }

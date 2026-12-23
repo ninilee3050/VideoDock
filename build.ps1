@@ -5,12 +5,12 @@ $out = Join-Path $root 'build'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $payload = Join-Path $out 'payload.zip'
-$originalHash = '955F2A4B3DCB54325B4191812B2D0E84CE54B171BDF0B4BB6781A0A107DD07C6'
+$originalHash = '526DC5B565A95D091A7D0885A273931222A33AF28125ACA1FE72C1D594E60336'
 $payloadHash = '8840CCCBEAFDEBBE6C9D513441B8FB405CC7876D61DD704C4B7E2EB6471958B9'
-if (!$ReleaseExe) { $ReleaseExe = Join-Path $root 'VideoDock-2.3.1.exe' }
+if (!$ReleaseExe) { $ReleaseExe = Join-Path $root 'VideoDock-2.3.2.exe' }
 if (!(Test-Path -LiteralPath $payload) -or (Get-FileHash -LiteralPath $payload).Hash -ne $payloadHash) {
     if ((Get-FileHash -LiteralPath $ReleaseExe).Hash -ne $originalHash) {
-        throw 'Use the original VideoDock-2.3.1.exe from the v2.3.1 release.'
+        throw 'Use the original VideoDock-2.3.2.exe from the v2.3.2 release.'
     }
     $path = (Resolve-Path -LiteralPath $ReleaseExe).Path
     $assembly = [Reflection.Assembly]::LoadFile($path)
@@ -27,11 +27,11 @@ $opts = @(
     '/r:System.Windows.Forms.dll','/r:System.Xaml.dll','/r:System.Drawing.dll',
     "/r:$net\WPF\WindowsBase.dll","/r:$net\WPF\PresentationCore.dll","/r:$net\WPF\PresentationFramework.dll",
     '/resource:manifest.txt,manifest','/resource:..\build\payload.zip,payload','/win32icon:app.ico',
-    '/resource:v21.xaml,ui','/resource:Help.xaml,help','/resource:app.ico,icon','/out:..\build\VideoDock-2.3.1.exe'
+    '/resource:v21.xaml,ui','/resource:Help.xaml,help','/resource:app.ico,icon','/out:..\build\VideoDock-2.3.2.exe'
 )
 Push-Location (Join-Path $root 'src')
 try {
-    & "$net\csc.exe" @opts Engine.cs Download.cs App21.cs Preview.cs Queue.cs Help.cs Portable.cs Releases.cs Updates.cs
+    & "$net\csc.exe" @opts Engine.cs Download.cs App21.cs Preview.cs Queue.cs Help.cs Portable.cs Releases.cs Updates.cs MediaCheck.cs History.cs Results.cs
     if ($LASTEXITCODE -ne 0) { throw 'C# compilation failed.' }
 } finally { Pop-Location }
-Get-FileHash -LiteralPath (Join-Path $out 'VideoDock-2.3.1.exe')
+Get-FileHash -LiteralPath (Join-Path $out 'VideoDock-2.3.2.exe')

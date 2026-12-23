@@ -129,18 +129,42 @@ public class Engine {
         // The state file is the commit point. A power failure before it must undo ALL changed files.
         Blocked=true;
         var pending=json.Deserialize<Snapshot>(File.ReadAllText(journal));
-        if(state.Commit!=pending.Id){Revert(pending);Recovered=true;}
+        if(state.Commit!=pending.Id){
+            Revert(pending);
+            foreach(var pair in pending.Hashes)state.Hashes[pair.Key]=pair.Value;
+            Recovered=true;
+        }
         File.Delete(journal);
         if(state.Backup==null || state.Backup.Id!=pending.Id)DropFolder(pending.Id);
         Blocked=false;
     }
+    static bool ValidHashes(Dictionary<string,string> hashes){
+        return hashes!=null && hashes.Count>0 && hashes.All(p=>Ids.Contains(p.Key) &&
+            Regex.IsMatch(p.Value??"",@"\A[a-f0-9]{64}\z"));
+    }
+    State ReadState(){
+        var saved=Portable.ReadJson<State>(stateFile,json);
+        if(saved!=null && ValidHashes(saved.Hashes) && saved.Hashes.Count==Ids.Length &&
+            (saved.Commit==null || Regex.IsMatch(saved.Commit,@"\A[a-f0-9]{32}\z"))){
+            var backup=saved.Backup;
+            if(backup==null || (backup.Id!=null && backup.Id==saved.Commit &&
+                ValidHashes(backup.Hashes) && backup.Versions!=null &&
+                backup.Hashes.Keys.All(id=>backup.Versions.ContainsKey(id))))return saved;
+        }
+        // A damaged manifest is not authority for the installed executables.
+        // Keep the original for diagnosis. Recover() still handles any pending
+        // verified rollback before the bundled checksums are used.
+        Portable.PreserveDamaged(stateFile);
+        Recovered=true;
+        return new State();
+    }
     public void Prepare(Action<string> status){
         Directory.CreateDirectory(Dir);Directory.CreateDirectory(repository);
         bool prior=File.Exists(stateFile);
-        state=prior?json.Deserialize<State>(File.ReadAllText(stateFile)):new State();
-        Recover();
+        state=prior?ReadState():new State();
         string legacy=Path.Combine(portable.Data,"yt-dlp.sha256");
         if(!prior && File.Exists(legacy))state.Hashes["yt-dlp"]=File.ReadAllText(legacy).Trim();
+        Recover();
         var installed=new Dictionary<string,string>();
         using(var sr=new StreamReader(Resource("manifest")))
         using(var z=new ZipArchive(Resource("payload"),ZipArchiveMode.Read)){

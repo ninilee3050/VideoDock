@@ -1,12 +1,12 @@
-# VideoDock 2.3.1 포터블
+# VideoDock 2.3.2 포터블
 
 Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면에서 주소를 붙여넣고 저장 형식과 폴더를 고르면 됩니다.
 
-**[VideoDock-2.3.1.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3.1/VideoDock-2.3.1.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.1)
+**[VideoDock-2.3.2.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3.2/VideoDock-2.3.2.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.2)
 
 ## 실행하기
 
-**2.2 또는 2.3에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.1.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3.1만 실행하세요.
+**2.2·2.3·2.3.1에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.2.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3.2만 실행하세요.
 
 **처음 사용할 때**는 다음 순서로 진행합니다.
 
@@ -27,6 +27,14 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 - **업데이트**에서 네 도구를 관리합니다. VideoDock 자체를 교체하려면 Releases에서 새 EXE를 받습니다.
 
 다운로드 권한이 있는 콘텐츠에 사용하세요. 사이트 변경이나 로그인 요구에 따라 일부 주소는 처리되지 않을 수 있습니다.
+
+## 2.3.2에서 달라진 점
+
+- 영상·음원은 FFprobe로 실제 스트림과 길이를, JPG는 이미지 형식을, SRT는 시간 정보와 자막 내용을 확인합니다. 영상 길이를 벗어난 구간이나 파일 대신 내려온 오류 페이지가 완료로 기록되는 문제를 고쳤습니다.
+- 자막이 손상되거나 삽입에 실패해도 정상 영상은 보존합니다. 재생목록에서 일부 자막·썸네일이 빠지면 누락 사실을 표시합니다. 새 작업의 하단 안내는 이번 실행 결과를 기준으로 갱신합니다.
+- 같은 주소와 설정으로 다시 받아 누락된 파일을 복구하면 연결된 기록을 갱신합니다. 기록에 연결된 0바이트 파일도 다시 받을 수 있습니다.
+- 유튜브 이외의 주소에는 파일명에 주소에서 계산한 12자리 식별자를 붙입니다. 제목과 영상 ID가 우연히 같은 다른 사이트의 파일을 잘못 재사용할 위험을 줄입니다. 기존 파일 이름은 그대로 유지합니다.
+- 긴 경로 때문에 열 수 없는 기록과 읽지 못한 줄도 다른 기록을 수정할 때 보존합니다. 기록을 쓰지 못하면 화면에서 먼저 지우지 않습니다. 설정이나 도구 설치 정보가 손상됐을 때 복구를 시도합니다.
 
 ## 자막 요청이 제한되는 경우
 
@@ -57,7 +65,7 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 
 ```text
 VideoDock/
-├── VideoDock-2.3.1.exe
+├── VideoDock-2.3.2.exe
 ├── Tools/          yt-dlp, Deno, FFmpeg, FFprobe, 라이선스
 ├── Data/           settings.json, history.jsonl, 업데이트 정보와 캐시
 └── Downloads/      기본 저장 위치
@@ -67,27 +75,29 @@ VideoDock/
 - 다른 PC에서는 가져온 포터블 폴더의 데이터가 우선입니다. EXE만 새로 받으면 이전 포터블 설정과 기록은 따라오지 않습니다.
 - 기존에 받았거나 외부 폴더에 저장한 파일은 별도로 옮겨야 합니다. 외부 경로는 자동으로 바뀌지 않습니다. **기본 폴더로**를 누르면 다음 작업부터 포터블 폴더 안에 저장됩니다.
 - 배포 파일과 저장소에는 개인 설정, 기록, 다운로드한 미디어가 없습니다. 사용하던 폴더를 다른 사람에게 전달할 때는 개인 데이터가 포함되는지 확인하세요.
-- [2.2 포터블](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2)과 [이전 버전 2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1)도 보관되어 있습니다.
+- `Data/settings.json.bak`에는 정상 설정 사본을 보관합니다. 기록을 갱신하거나 삭제하면 `Data/history.jsonl.bak`에 변경 전 기록이 남을 수 있습니다. 개인 기록을 완전히 지우려면 앱에서 기록을 비우고 앱을 닫은 다음 해당 백업도 확인하세요.
+- 재시도 시 기존의 빈 파일이나 이번 작업에서 새로 받은 잘못된 파일을 저장 폴더에 `.vd-empty-….bak` 또는 `.vd-invalid-….bak`으로 따로 남길 수 있습니다. 작업의 **상세**에서 경로를 확인하세요.
+- 이전 버전은 [2.3.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.1), [2.3](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3), [2.2](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2), [2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1) 릴리스에 보관되어 있습니다.
 
 ## 소스에서 다시 빌드하기
 
 Windows x64에서 .NET Framework 4.8의 C# 컴파일러와 WPF를 사용합니다. 소스의 `src/` 폴더에는 C# 코드와 XAML, 아이콘, 번들 목록이 들어 있습니다.
 
-1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3.1 릴리스의 원본 `VideoDock-2.3.1.exe`를 `build.ps1` 옆에 둡니다.
+1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3.2 릴리스의 원본 `VideoDock-2.3.2.exe`를 `build.ps1` 옆에 둡니다.
 2. 해당 폴더에서 PowerShell로 다음 명령을 실행합니다.
 
 ```powershell
 .\build.ps1
 ```
 
-스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.1.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
+스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.2.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
 
 ## 배포 파일 확인
 
-원본 EXE의 SHA-256은 `955F2A4B3DCB54325B4191812B2D0E84CE54B171BDF0B4BB6781A0A107DD07C6`입니다.
+원본 EXE의 SHA-256은 `526DC5B565A95D091A7D0885A273931222A33AF28125ACA1FE72C1D594E60336`입니다.
 
 ```powershell
-Get-FileHash .\VideoDock-2.3.1.exe -Algorithm SHA256
+Get-FileHash .\VideoDock-2.3.2.exe -Algorithm SHA256
 ```
 
 포함된 yt-dlp, Deno, FFmpeg와 FFprobe의 배포처 및 라이선스는 [출처](notices/Sources.txt)와 [고지 파일](notices/)에서 확인할 수 있습니다.

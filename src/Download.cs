@@ -113,6 +113,11 @@ public static class Download
 
     public static string Args(string url, string tools, Options o, bool preview)
     {
+        return Args(url, tools, o, preview, "");
+    }
+
+    public static string Args(string url, string tools, Options o, bool preview, string outputTag)
+    {
         var error = Check(url, o);
         if (error != null) throw new ArgumentException(error);
         bool video = o.Format <= 1, audio = o.Format >= 2 && o.Format <= 5;
@@ -130,9 +135,13 @@ public static class Download
             if (!string.IsNullOrWhiteSpace(o.Since)) a.AddRange(new[] { "--dateafter", o.Since.Trim().Replace("-", "") });
             if (!string.IsNullOrWhiteSpace(o.Until)) a.AddRange(new[] { "--datebefore", o.Until.Trim().Replace("-", "") });
             if (!preview && o.Limit > 0) a.AddRange(new[] { "--max-downloads", o.Limit.ToString(CultureInfo.InvariantCulture) });
-            // Skip ongoing streams so an unattended playlist cannot record indefinitely.
-            a.AddRange(new[] { "--match-filters", "!is_live & !is_upcoming" });
         }
+        // Use one AND expression. Separate match filters are alternatives in yt-dlp.
+        var filters = new List<string>();
+        if (o.Mode != 0) filters.Add("!is_live & !is_upcoming");
+        // Keep unknown durations eligible and check the resulting streams locally.
+        if (clip && !preview) filters.Add("duration >? " + Seconds(o.Start));
+        if (filters.Count != 0) a.AddRange(new[] { "--match-filters", string.Join(" & ", filters) });
         if (video)
         {
             a.AddRange(new[] { "-f", VideoSelector(Heights[o.Quality]) });
@@ -153,6 +162,7 @@ public static class Download
             string suffix = audio ? " [" + Audio[o.Format].ToUpperInvariant() + "]" : o.Format == 1 ? " [원본]" : "";
             if (video && Heights[o.Quality] != 0) suffix += " [%(resolution)s]";
             if (embed) suffix += " [" + Languages[o.Language].Replace(",", "+") + "]";
+            suffix += outputTag;
             if (clip) suffix += ClipSuffix(o);
             string prefix = o.Mode == 0 ? "" : o.Mode == 2 ? "%(channel,uploader,playlist_title|채널).32s/" :
                 "%(playlist_title|재생목록).32s/%(playlist_index)03d - ";
@@ -228,14 +238,43 @@ public static class Download
         return result.ToString();
     }
 
-    static void EmbedClip(string tools, string video, List<string> subtitles)
+    // When one bad sidecar prevented yt-dlp from embedding any subtitles,
+    // retain the usable tracks and retry the mux locally without fetching media.
+    public static MediaCheck EmbedAvailable(string tools, string video, string[] captions, Options o)
+    {
+        string path = Path.GetFullPath(video);
+        string root = Path.GetFullPath(o.Folder).TrimEnd('\\') + "\\";
+        string stem = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path));
+        if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase) ||
+            (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("자막을 합칠 영상 경로를 확인하세요.");
+        var files = new List<string>();
+        foreach (var raw in captions)
+        {
+            string file = Path.GetFullPath(raw);
+            string lang = Path.GetExtension(Path.GetFileNameWithoutExtension(file));
+            if ((lang != ".ko" && lang != ".en" && lang != ".ja") ||
+                !file.Equals(stem + lang + ".srt", StringComparison.OrdinalIgnoreCase) ||
+                !MediaCheck.Caption(file) || (File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("자막 파일을 확인하세요.");
+            if (!files.Contains(file)) files.Add(file);
+        }
+        var before = MediaCheck.Inspect(tools, path, o);
+        if (!before.Valid || before.TrackCount != 0 || files.Count == 0) return before;
+        return EmbedFile(tools, path, files, o, before);
+    }
+
+    static MediaCheck EmbedFile(string tools, string video, List<string> subtitles, Options o, MediaCheck before)
     {
         string ext = Path.GetExtension(video).ToLowerInvariant();
-        if (ext != ".mp4" && ext != ".mkv") throw new IOException("이 형식의 구간 영상에 자막을 넣을 수 없습니다.");
+        if (ext != ".mp4" && ext != ".mkv") throw new IOException("이 형식의 영상에 자막을 넣을 수 없습니다.");
         string temp = Path.Combine(Path.GetDirectoryName(video), ".clip-" + Guid.NewGuid().ToString("N") + ext);
         var args = new List<string> {"-nostdin", "-n", "-v", "error", "-i", video};
         foreach (string sub in subtitles) args.AddRange(new[] {"-i", sub});
-        args.AddRange(new[] {"-map", "0:v", "-map", "0:a?"});
+        args.AddRange(new[] {"-map", "0", "-map_metadata", "0", "-map_chapters", "0"});
+        // A clipped retry may re-create a shorter or longer set of tracks.
+        // For a full video the fallback only runs on a subtitle-free source.
+        if (o.Clip) args.AddRange(new[] {"-map", "-0:s?"});
         for (int i = 0; i < subtitles.Count; i++) args.AddRange(new[] {"-map", (i + 1) + ":0"});
         args.AddRange(new[] {"-c", "copy", "-c:s", ext == ".mp4" ? "mov_text" : "srt"});
         for (int i = 0; i < subtitles.Count; i++)
@@ -254,11 +293,15 @@ public static class Download
                 if (!process.WaitForExit(600000))
                 {
                     try { process.Kill(); } catch {}
-                    throw new IOException("구간 영상 자막 합치기 시간이 초과되었습니다.");
+                    throw new IOException("영상 자막 합치기 시간이 초과되었습니다.");
                 }
-                if (process.ExitCode != 0 || !File.Exists(temp)) throw new IOException("구간 자막을 별도 SRT 파일로 저장했지만 영상에 넣지 못했습니다.");
+                if (process.ExitCode != 0 || !File.Exists(temp)) throw new IOException("자막은 별도 SRT 파일로 저장됐으나 영상에 넣지 못했습니다.");
             }
+            var result = MediaCheck.Inspect(tools, temp, o);
+            if (!result.Valid || result.TrackCount < subtitles.Count || (before.HasAudio && !result.HasAudio))
+                throw new IOException("자막을 합친 파일을 확인하지 못해 기존 영상을 유지했습니다.");
             Portable.Replace(temp, video);
+            return result;
         }
         finally { try { if (File.Exists(temp)) File.Delete(temp); } catch {} }
     }
@@ -289,23 +332,36 @@ public static class Download
                 throw new IOException("구간 자막 파일의 형식이나 경로를 확인하세요.");
             if (!File.Exists(source))
             {
-                if (!File.Exists(output)) throw new IOException("구간 자막 원본이 없습니다.");
-                result.Add(output);
+                if (MediaCheck.Caption(output)) result.Add(output);
                 continue;
             }
             if ((File.GetAttributes(source) & FileAttributes.ReparsePoint) != 0) throw new IOException("자막 바로가기는 처리할 수 없습니다.");
-            string cut = Cut(File.ReadAllText(source), start, end);
             raw.Add(source);
+            if (!MediaCheck.Caption(source)) continue;
+            string cut = Cut(File.ReadAllText(source), start, end);
             if (cut.Length == 0) continue;
             if (!File.Exists(output))
             {
                 using (var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false))) writer.Write(cut);
             }
-            result.Add(output);
+            if (MediaCheck.Caption(output) && !result.Contains(output)) result.Add(output);
         }
-        if (o.Embed && o.Format < 2 && result.Count > 0) EmbedClip(tools, video, result);
-        foreach (var path in raw) File.Delete(path);
+        foreach (var path in raw) try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        if (o.Embed && o.Format < 2 && result.Count > 0)
+        {
+            // A separate SRT is still useful if muxing fails. The caller
+            // checks the final streams and reports the missing embedding.
+            try
+            {
+                var before = MediaCheck.Inspect(tools, video, o);
+                if (before.Valid && !before.Embedded && before.TrackCount < result.Count)
+                    EmbedFile(tools, video, result, o, before);
+            }
+            catch (IOException) {}
+            catch (UnauthorizedAccessException) {}
+            catch (System.ComponentModel.Win32Exception) {}
+        }
         return result.ToArray();
     }
 
