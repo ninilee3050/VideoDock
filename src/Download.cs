@@ -170,6 +170,13 @@ public static class Download
             else a.Add("--skip-download");
             if (subs)
             {
+                // yt-dlp fetches subtitles before the media. Optional subtitle
+                // failures must not abort it. Queue still rejects ERROR lines,
+                // failed exits and missing media. Subtitle-only jobs stay strict.
+                if (video || audio) a.Add("--ignore-errors");
+                var host = new Uri(url.Trim()).Host;
+                if (host == "youtu.be" || host == "youtube.com" || host.EndsWith(".youtube.com", StringComparison.OrdinalIgnoreCase))
+                    a.AddRange(new[] { "--sleep-subtitles", "5" });
                 a.AddRange(new[] { "--write-subs", "--write-auto-subs", "--sub-langs", Languages[o.Language],
                     "--sub-format", "srt/vtt/best", "--convert-subs", "srt",
                     "--print", "after_video:SUB|%(requested_subtitles.:.filepath)j" });

@@ -36,10 +36,11 @@ class Job : INotifyPropertyChanged {
     public double Value{get;set;}
     public bool Indeterminate{get;set;}
     public string State="대기";
-    public string Badge{get{return Running && !Indeterminate ? Value.ToString("0")+"%" : State;}}
+    public bool Partial,SubtitleLimited;
+    public string Badge{get{return Running && !Indeterminate ? Value.ToString("0")+"%" : State=="완료" && Partial?"일부 저장":State;}}
     public string ActionText{get{return Running?"중지":State=="대기"?"시작":State=="완료"?"폴더 열기":"다시 시도";}}
     public bool Running{get{return State=="진행 중" || State=="중지 중" || State=="마무리";}}
-    public Brush Ink{get{return State=="완료"?Brushes.SeaGreen:State=="실패"?Brushes.Firebrick:Running?Brushes.RoyalBlue:Brushes.SlateGray;}}
+    public Brush Ink{get{return State=="완료"?(Partial?Brushes.SaddleBrown:Brushes.SeaGreen):State=="실패"?Brushes.Firebrick:Running?Brushes.RoyalBlue:Brushes.SlateGray;}}
     public Visibility Live{get{return Running?Visibility.Visible:Visibility.Collapsed;}}
     public Visibility Idle{get{return !Running?Visibility.Visible:Visibility.Collapsed;}}
     public Process Process;
@@ -53,15 +54,26 @@ class Job : INotifyPropertyChanged {
     public void Note(string s){if(Log.Count>500)Log.RemoveRange(0,100);Log.Add(s);}
     public void Reset(){
         State="진행 중";Info="영상 정보 확인 중…";Indeterminate=true;Value=0;Current=null;Result=null;
-        Stopping=Error=false;Items.Clear();Log.Clear();Change();
+        Stopping=Error=Partial=SubtitleLimited=false;Items.Clear();Log.Clear();Change();
+    }
+    static bool Limited(string line){
+        return Regex.IsMatch(line,@"\bHTTP(?: Error| status(?: code)?)?[: ]+429\b|\bToo Many Requests\b",RegexOptions.IgnoreCase);
+    }
+    static bool SubtitleLimit(string line){
+        return (line.StartsWith("WARNING:") || line.StartsWith("ERROR:")) &&
+            line.IndexOf("subtitle",StringComparison.OrdinalIgnoreCase)>=0 && Limited(line);
     }
     public static string Hint(List<string> log){
-        string m=String.Join("\n",log).ToLowerInvariant();
+        // Titles, paths and video ids can contain the digits 429 or 404.
+        var errors=log.Where(s=>s.StartsWith("ERROR:")).ToArray();
+        var notices=errors.Length>0?errors:log.Where(s=>s.StartsWith("WARNING:")).ToArray();
+        if(notices.Any(SubtitleLimit))return "자막 요청 제한(429) · 잠시 후 자막만 다시 받으세요.";
+        string m=String.Join("\n",notices).ToLowerInvariant();
         if(m.Contains("requested format"))return "최고 화질로 다시 시도하세요.";
-        if(m.Contains("429") || m.Contains("too many requests"))return "요청이 많습니다. 잠시 후 시도하세요.";
+        if(Limited(m))return "요청 제한(429) · 잠시 후 다시 시도하세요.";
         if(m.Contains("sign in")||m.Contains("login")||m.Contains("private video"))return "로그인 또는 시청 권한을 확인하세요.";
         if(m.Contains("permission denied")||m.Contains("access is denied"))return "저장 폴더 권한을 확인하세요.";
-        if(m.Contains("unsupported url")||m.Contains("404")||m.Contains("video is unavailable"))return "주소와 영상 공개 상태를 확인하세요.";
+        if(m.Contains("unsupported url")||m.Contains("http error 404")||m.Contains("video is unavailable"))return "주소와 영상 공개 상태를 확인하세요.";
         if(m.Contains("getaddrinfo")||m.Contains("timed out"))return "인터넷 연결을 확인하세요.";
         return "상세 기록을 확인하거나 yt-dlp를 업데이트하세요.";
     }
@@ -78,6 +90,7 @@ class Job : INotifyPropertyChanged {
             Change();return;
         }
         Note(line);
+        if(SubtitleLimit(line))SubtitleLimited=true;
         if(line.StartsWith("ERROR:"))Error=true;
         if(line.StartsWith("ITEM|")){
             var f=line.Split(new[]{'|'},4);if(f.Length!=4)return;
@@ -289,19 +302,26 @@ public partial class DockApp {
                 j.Process=p;code=await Execute(p,j.Line);j.Process=null;
             }
             if(code!=0 && code!=101 && !j.Stopping)j.Error=true;
-            int saved=0,partial=0;
+            int saved=0,partial=0,missingSubs=0,missingThumbs=0;
             j.State="마무리";j.Indeterminate=true;j.Change();
             foreach(var item in j.Items){
+                // Do not add a failed single media conversion to the history
+                // even if yt-dlp also printed an intermediate path.
+                if(o.Format<6 && j.Error && o.Mode==0)continue;
                 if(o.Clip && o.Format<6 && o.Subs && item.Subs.Length>0 && File.Exists(item.Path)){
                     try{item.Subs=await Task.Run(()=>Download.SyncClip(engine.Dir,item.Path,item.Subs,o));}
                     catch(Exception ex){j.Error=true;j.Note("자막 처리 오류  "+ex.Message);item.Subs=new string[0];}
                 }
-                var captions=item.Subs.Where(File.Exists).ToArray();
-                var thumbs=item.Thumbs.Where(File.Exists).ToArray();
+                var captions=item.Subs.Where(NonEmpty).ToArray();
+                var thumbs=item.Thumbs.Where(NonEmpty).ToArray();
                 string file=o.Format==6?captions.FirstOrDefault():o.Format==7?thumbs.FirstOrDefault():item.Path;
-                if(!File.Exists(file))continue;
+                if(!NonEmpty(file))continue;
                 saved++;j.Result=file;
-                bool incomplete=(o.Subs && captions.Length==0)||(o.Thumb && thumbs.Length==0);
+                bool missingCaption=o.Subs && captions.Length<(o.Language==3?2:1);
+                bool missingThumb=o.Thumb && thumbs.Length==0;
+                if(missingCaption)missingSubs++;
+                if(missingThumb)missingThumbs++;
+                bool incomplete=missingCaption||missingThumb;
                 if(incomplete)partial++;
                 if(records.Any(r=>String.Equals(r.FileName,file,StringComparison.OrdinalIgnoreCase) && r.Profile==j.Profile && r.Exists() && (r.Source!=null || o.Mode!=0 || incomplete)))continue;
                 var rcd=new Record{Title=item.Title,FileName=file,Files=captions.Concat(thumbs).ToArray(),Profile=j.Profile,
@@ -318,7 +338,15 @@ public partial class DockApp {
                 j.Info=skipped?"조건에 맞는 새 항목이 없습니다.":o.Format==6?"선택한 언어의 자막이 없습니다.":o.Format==7?"저장할 썸네일이 없습니다.":"저장된 파일이 없습니다. 상세 기록을 확인하세요.";
             }else{
                 j.State="완료";j.Info=saved>1?saved+"개 저장":Path.GetFileName(j.Result);
-                if(partial>0)j.Info="일부 부가 파일 없음  ·  "+saved+"개 저장";
+                if(partial>0){
+                    j.Partial=true;
+                    string what=o.Mode!=0?saved+"개":o.Format<2?"영상":o.Format<6?"음원":o.Format==6?"자막":"썸네일";
+                    string why=missingSubs==0?"":j.SubtitleLimited?"자막 요청 제한(429)":"자막 누락";
+                    if(missingThumbs>0)why+=(why==""?"":" · ")+"썸네일 누락";
+                    j.Info=what+" 저장 · "+why;
+                    j.Note(j.Info);
+                    if(missingSubs>0)j.Note("나중에 같은 주소로 ‘자막만 (SRT)’을 선택하면 영상 없이 자막만 요청합니다.");
+                }
             }
         }catch(Exception e){j.Note(e.Message);j.State=j.Stopping?"중지":"실패";j.Info=e.Message;}
         finally{
@@ -327,8 +355,14 @@ public partial class DockApp {
             if(closing){if(Running==0)W.Close();}
             else{Pump();if(!started && Running==0 && !j.Stopping){
                 bool failed=jobs.Any(x=>x.State=="실패");
-                Status(failed?"실패한 작업의 상세 기록을 확인하세요.":"대기열 처리가 끝났습니다.",failed);
+                bool partialSave=jobs.Any(x=>x.State=="완료" && x.Partial);
+                Status(failed?"실패한 작업의 상세 기록을 확인하세요.":partialSave?"일부 파일을 저장하지 못했습니다. 대기열의 ‘상세’를 확인하세요.":"대기열 처리가 끝났습니다.",failed);
             }}
         }
+    }
+    static bool NonEmpty(string path){
+        if(String.IsNullOrEmpty(path))return false;
+        var file=new FileInfo(path);
+        return file.Exists && file.Length>0;
     }
 }

@@ -1,12 +1,12 @@
-# VideoDock 2.3 포터블
+# VideoDock 2.3.1 포터블
 
 Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면에서 주소를 붙여넣고 저장 형식과 폴더를 고르면 됩니다.
 
-**[VideoDock-2.3.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3/VideoDock-2.3.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3)
+**[VideoDock-2.3.1.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3.1/VideoDock-2.3.1.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.1)
 
 ## 실행하기
 
-**2.2에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3만 실행하세요. 2.2를 실행하면 새로 설치한 도구가 이전 버전으로 돌아갈 수 있습니다.
+**2.2 또는 2.3에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.1.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3.1만 실행하세요.
 
 **처음 사용할 때**는 다음 순서로 진행합니다.
 
@@ -27,6 +27,12 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 - **업데이트**에서 네 도구를 관리합니다. VideoDock 자체를 교체하려면 Releases에서 새 EXE를 받습니다.
 
 다운로드 권한이 있는 콘텐츠에 사용하세요. 사이트 변경이나 로그인 요구에 따라 일부 주소는 처리되지 않을 수 있습니다.
+
+## 자막 요청이 제한되는 경우
+
+영상이나 음원과 함께 자막을 요청하면, 사이트가 자막 요청을 거절해도 받을 수 있는 영상·음원과 썸네일은 계속 저장합니다. 선택한 자막 중 일부가 빠지면 대기열에서 **일부 저장**과 함께 이유를 확인할 수 있습니다. 영상 자체를 받지 못하면 실패로 표시됩니다.
+
+**자막 요청 제한(429)**이 표시되면 잠시 기다린 후 같은 주소를 넣고 **자막만 (SRT)** 과 원하는 언어를 선택하세요. 이 작업은 자막 파일을 별도로 저장합니다. 이미 받은 영상에 자동으로 합쳐지지는 않습니다. 사이트에서 해당 언어를 제공하지 않거나 제한이 계속되면 자막을 받지 못할 수 있습니다.
 
 ## 도구 업데이트
 
@@ -51,7 +57,7 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 
 ```text
 VideoDock/
-├── VideoDock-2.3.exe
+├── VideoDock-2.3.1.exe
 ├── Tools/          yt-dlp, Deno, FFmpeg, FFprobe, 라이선스
 ├── Data/           settings.json, history.jsonl, 업데이트 정보와 캐시
 └── Downloads/      기본 저장 위치
@@ -67,21 +73,21 @@ VideoDock/
 
 Windows x64에서 .NET Framework 4.8의 C# 컴파일러와 WPF를 사용합니다. 소스의 `src/` 폴더에는 C# 코드와 XAML, 아이콘, 번들 목록이 들어 있습니다.
 
-1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3 릴리스의 원본 `VideoDock-2.3.exe`를 `build.ps1` 옆에 둡니다.
+1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3.1 릴리스의 원본 `VideoDock-2.3.1.exe`를 `build.ps1` 옆에 둡니다.
 2. 해당 폴더에서 PowerShell로 다음 명령을 실행합니다.
 
 ```powershell
 .\build.ps1
 ```
 
-스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
+스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.1.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
 
 ## 배포 파일 확인
 
-원본 EXE의 SHA-256은 `24111C934476A477ECAF5A792C438DD8B3B0626E822BED2554546B09E012EEEA`입니다.
+원본 EXE의 SHA-256은 `955F2A4B3DCB54325B4191812B2D0E84CE54B171BDF0B4BB6781A0A107DD07C6`입니다.
 
 ```powershell
-Get-FileHash .\VideoDock-2.3.exe -Algorithm SHA256
+Get-FileHash .\VideoDock-2.3.1.exe -Algorithm SHA256
 ```
 
 포함된 yt-dlp, Deno, FFmpeg와 FFprobe의 배포처 및 라이선스는 [출처](notices/Sources.txt)와 [고지 파일](notices/)에서 확인할 수 있습니다.

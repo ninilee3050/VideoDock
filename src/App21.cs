@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("VideoDock")]
 [assembly:System.Reflection.AssemblyProduct("VideoDock")]
-[assembly:System.Reflection.AssemblyVersion("2.3.0.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.1.0")]
 public class Preferences {
     public bool Auto=true,Backup=true,Pair=true;
     public int Threads;
