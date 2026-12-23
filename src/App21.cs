@@ -18,7 +18,7 @@ using System.Text.RegularExpressions;
 using Forms=System.Windows.Forms;
 [assembly:System.Reflection.AssemblyTitle("VideoDock")]
 [assembly:System.Reflection.AssemblyProduct("VideoDock")]
-[assembly:System.Reflection.AssemblyVersion("2.3.2.0")]
+[assembly:System.Reflection.AssemblyVersion("2.3.3.0")]
 public class Preferences {
     public bool Auto=true,Backup=true,Pair=true;
     public int Threads;
@@ -28,6 +28,7 @@ public partial class DockApp {
     public Window W;
     Engine engine;
     Portable portable;
+    readonly ErrorReports reports;
     string root, savedSettings;
     JavaScriptSerializer json=new JavaScriptSerializer{MaxJsonLength=16777216};
     bool ready,updating,preparing,loaded;
@@ -52,11 +53,18 @@ public partial class DockApp {
         bool owner;
         using(var mutex=new Mutex(true,@"Local\VideoDock_DF66CE95_A24B_4C20_B822_BDDC52B63CB9",out owner)){
             if(!owner){MessageBox.Show("VideoDock이 이미 실행 중입니다. 작업 표시줄에서 확인해 주세요.","VideoDock");return;}
+            ErrorReports active=null;
+            AppDomain.CurrentDomain.UnhandledException+=delegate(object sender,UnhandledExceptionEventArgs e){
+                if(active!=null)active.Write("예외 종료","UNHANDLED",e.ExceptionObject as Exception);
+            };
             try{
                 var app=new Application();
-                var dock=new DockApp(Root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VideoDock"));
+                var dock=new DockApp(Root,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VideoDock"),r=>active=r);
                 app.Run(dock.W);
-            }catch(Exception ex){MessageBox.Show(ex.GetBaseException().Message,"VideoDock 실행 오류");}
+            }catch(Exception ex){
+                if(active!=null)active.Write("앱 실행","APP_EXCEPTION",ex);
+                MessageBox.Show(ex.GetBaseException().Message,"VideoDock 실행 오류");
+            }
         }
     }
     class Owner:Forms.IWin32Window {
@@ -67,7 +75,7 @@ public partial class DockApp {
     readonly List<string> startupNotes=new List<string>();
     void MirrorSettings(string text){
         try{Portable.Atomic(SettingsFile+".bak",text);}
-        catch(Exception e){Status("설정 백업 실패  "+e.Message,true);}
+        catch(Exception e){reports.Write("설정 백업","SETTINGS_BACKUP",e);Status("설정 백업 실패  "+e.Message,true);}
     }
     Preferences LoadPreferences(){
         if(!File.Exists(SettingsFile))return new Preferences();
@@ -78,14 +86,18 @@ public partial class DockApp {
         }
         Portable.PreserveDamaged(SettingsFile);
         prefs=Portable.ReadJson<Preferences>(SettingsFile+".bak",json);
+        reports.Write("설정 복구",prefs==null?"SETTINGS_DEFAULT":"SETTINGS_RESTORED",outcome:"손상 감지");
         startupNotes.Add(prefs==null?"손상된 설정을 보관하고 기본값으로 시작했습니다.":"손상된 설정을 보관하고 백업에서 복원했습니다.");
         prefs=prefs??new Preferences();
         Portable.Atomic(SettingsFile,json.Serialize(prefs));
         return prefs;
     }
-    public DockApp(string folder,string legacy){
+    public DockApp(string folder,string legacy):this(folder,legacy,null){}
+    DockApp(string folder,string legacy,Action<ErrorReports> onReady){
         portable=new Portable(folder,legacy,json);
         root=portable.Data;engine=new Engine(portable);
+        reports=new ErrorReports(root,engine);
+        if(onReady!=null)onReady(reports);
         using(var s=Engine.Resource("ui"))W=(Window)XamlReader.Load(s);
         using(var s=Engine.Resource("icon")){
             var img=new IconBitmapDecoder(s,BitmapCreateOptions.None,BitmapCacheOption.OnLoad);
@@ -156,6 +168,7 @@ public partial class DockApp {
             InvalidatePreview();SaveSettings();e.Cancel=Running!=0;
         };
         Btn("Help").Click+=delegate{OpenHelp();};
+        Btn("Reports").Click+=delegate{OpenReports();};
         W.PreviewKeyDown+=delegate(object sender,KeyEventArgs e){
             if(e.Key==Key.F1){e.Handled=true;OpenHelp();}
         };
@@ -170,7 +183,7 @@ public partial class DockApp {
         try{
             if(!Directory.Exists(f))throw new IOException("저장 폴더가 없습니다. 경로를 확인하세요.");
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),"\""+Path.GetFullPath(f)+"\""){UseShellExecute=false});
-        }catch(Exception e){Status(e.Message,true);}
+        }catch(Exception e){reports.Write("폴더 열기","FOLDER_OPEN",e);Status(e.Message,true);}
     }
     void Status(string s,bool error=false){
         Txt("Status").Text=s;Txt("Status").ToolTip=s;
@@ -233,7 +246,7 @@ public partial class DockApp {
             savedSettings=text;
             MirrorSettings(text);
         }
-        catch(Exception e){Status("설정 저장 실패  "+e.Message,true);}
+        catch(Exception e){reports.Write("설정 저장","SETTINGS_WRITE",e);Status("설정 저장 실패  "+e.Message,true);}
     }
     void InvalidatePreview(){
         generation++;Show("PreviewBox",false);
@@ -242,8 +255,10 @@ public partial class DockApp {
     async void Preview(){
         var link=Links().FirstOrDefault();
         int which=++generation;
+        Options o=null;
+        string signal=null;
         try{
-            var o=ReadOptions(true);string error=Download.Check(link,o);
+            o=ReadOptions(true);string error=Download.Check(link,o);
             if(error!=null){Status(error,true);return;}
             var lines=new List<string>();string data=null;
             var args=Download.Args(link,engine.Dir,o,true);
@@ -252,7 +267,13 @@ public partial class DockApp {
             Btn("Preview").Content="미리보기 중지";
             using(var p=Tool(args)){
                 previewProcess=p;Refresh();
-                await Execute(p,line=>{if(line.StartsWith("PREVIEW|")){if(data==null)data=line.Substring(8);}else if(lines.Count<150)lines.Add(line);});
+                await Execute(p,line=>{
+                    if(line.StartsWith("PREVIEW|")){if(data==null)data=line.Substring(8);}
+                    else{
+                        if(signal==null || line.StartsWith("ERROR:"))signal=ErrorReports.Signal(line)??signal;
+                        if(lines.Count<150)lines.Add(line);
+                    }
+                });
             }
             if(which!=generation)return;
             if(data==null)throw new IOException(lines.Count==0?"조회 가능한 영상이 없습니다.":Job.Hint(lines));
@@ -262,7 +283,10 @@ public partial class DockApp {
             Status("미리보기는 첫 번째 주소의 영상 한 개를 보여 줍니다.");
             var img=await Task.Run(()=>d.LoadImage());
             if(which==generation)Find<Image>("Photo").Source=img;
-        }catch(Exception e){if(which==generation){Show("PreviewBox",false);Status("미리보기 실패  ·  "+e.Message,true);}}
+        }catch(Exception e){if(which==generation){
+            if(o!=null)reports.Write("미리보기",signal??"PREVIEW_FAILED",e,link,o);
+            Show("PreviewBox",false);Status("미리보기 실패  ·  "+e.Message,true);
+        }}
         finally{previewProcess=null;Btn("Preview").Content="미리보기";Refresh();}
     }
     async void Prepare(){
@@ -270,9 +294,12 @@ public partial class DockApp {
         try{
             await Task.Run(()=>engine.Prepare(s=>W.Dispatcher.BeginInvoke(new Action(()=>Status(s)))));
             ready=true;RefreshVersion();Btn("Preview").IsEnabled=Btn("Add").IsEnabled=true;
-            if(engine.Recovered)startupNotes.Add("중단되었거나 손상된 도구를 복구했습니다.");
+            if(engine.Recovered){
+                reports.Write("도구 준비","TOOLS_RECOVERED",outcome:"복구");
+                startupNotes.Add("중단되었거나 손상된 도구를 복구했습니다.");
+            }
             Status(startupNotes.Count!=0?String.Join(" ",startupNotes):portable.Migrated?"이전 버전의 데이터를 복사했습니다. 새 파일은 포터블 폴더에 저장됩니다.":"포터블 버전  ·  이동할 때는 앱을 종료하고 폴더 전체를 복사하세요.",startupNotes.Count!=0);
-        }catch(Exception e){Status("준비 실패  "+e.Message,true);}
+        }catch(Exception e){reports.Write("도구 준비","TOOLS_PREPARE",e);Status("준비 실패  "+e.Message,true);}
         preparing=false;Btn("Go").IsEnabled=true;Refresh();
         if(!ready){Txt("GoText").Text="다시 준비하기";return;}
         if(On("Auto"))CheckAll();

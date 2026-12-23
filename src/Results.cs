@@ -40,7 +40,36 @@ public partial class DockApp {
         public readonly List<Record> Rows=new List<Record>();
         public readonly List<string> Notes=new List<string>();
         public int MissingSubs, MissingThumbs, MissingEmbed, InvalidMedia;
+        public Exception Issue;
+        public bool HistoryFailed;
         public string Error;
+    }
+
+    void ReportAttempt(Job j,ResultSet result,string step,int? exitCode,Exception exception){
+        var r=result??new ResultSet();
+        // History I/O errors have their own event. Only report a second
+        // incident here if media or requested extras were also affected.
+        if(r.HistoryFailed && !j.Error && exception==null &&
+           r.MissingSubs+r.MissingThumbs+r.MissingEmbed+r.InvalidMedia==0)return;
+        string code;
+        if(exception!=null)code="JOB_EXCEPTION";
+        else if(j.SubtitleLimited && r.MissingSubs>0)code="SUBTITLE_HTTP_429";
+        else if(j.Signal!=null && (j.Error || j.Signal.Contains("HTTP_")))code=j.Signal;
+        else if(r.InvalidMedia>0)code=j.O.Clip?"CLIP_INVALID":"MEDIA_INVALID";
+        else if(r.MissingSubs>0)code="SUBTITLE_MISSING";
+        else if(r.MissingEmbed>0)code="SUBTITLE_EMBED";
+        else if(r.MissingThumbs>0)code="THUMBNAIL_MISSING";
+        else code=j.Signal??(j.Error?"TOOL_ERROR":"NO_OUTPUT");
+        if(exception==null){
+            if(code.StartsWith("SUBTITLE_"))step="자막 처리";
+            else if(code.StartsWith("THUMBNAIL_"))step="썸네일 처리";
+            else if(j.Error)step=j.Items.Count==0?"영상 정보 조회":"다운로드";
+        }
+        string counters="대기열  시도 "+j.Attempts+"회 · 동시 작업 설정 "+j.Concurrency+"개 · 경과 "+
+            (int)(DateTime.UtcNow-j.StartedUtc).TotalSeconds+"초 · yt-dlp 종료 코드 "+(exitCode.HasValue?exitCode.Value.ToString():"-")
+            +Environment.NewLine+"결과  감지 "+j.Items.Count+" · 저장 "+r.Rows.Count+" · 미디어 오류 "+r.InvalidMedia+
+            " · 자막 누락 "+r.MissingSubs+" · 합치기 실패 "+r.MissingEmbed+" · 썸네일 누락 "+r.MissingThumbs;
+        reports.Write(step,code,exception??r.Issue,j.Url,j.O,counters,j.Partial?"일부 저장":"실패");
     }
 
     // An error page with a final extension otherwise blocks all subsequent
@@ -88,6 +117,7 @@ public partial class DockApp {
                         item.Subs=Download.SyncClip(tools,item.Path,item.Subs,o);
                         if(o.Embed)check=MediaCheck.Inspect(tools,item.Path,o);
                     }catch(Exception ex){
+                        result.Issue=ex;
                         result.Notes.Add("구간 자막 처리 오류 · "+ex.Message);
                         item.Subs=new string[0];
                     }
@@ -99,7 +129,7 @@ public partial class DockApp {
             foreach(string pic in item.Thumbs.Except(thumbs,StringComparer.OrdinalIgnoreCase))PreserveInvalid(job,pic,result);
             if(!o.Clip && o.Embed && check!=null && check.TrackCount==0 && subs.Length>0){
                 try{check=Download.EmbedAvailable(tools,item.Path,subs,o);}
-                catch(Exception ex){result.Notes.Add("자막 합치기 오류 · "+ex.Message);}
+                catch(Exception ex){result.Issue=ex;result.Notes.Add("자막 합치기 오류 · "+ex.Message);}
             }
             bool missingSub=o.Subs && subs.Length<(o.Language==3?2:1);
             bool missingThumb=o.Thumb && thumbs.Length==0;
@@ -134,6 +164,7 @@ public partial class DockApp {
         string failure=Job.Hint(j.Log);
         foreach(string note in result.Notes)j.Note(note);
         bool recorded=saved==0 || SaveHistoryBatch(result.Rows);
+        result.HistoryFailed=!recorded;
         if(j.Stopping){j.State="중지";j.Info="작업을 중지했습니다.";return;}
         if(saved==0){
             j.State="실패";

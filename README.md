@@ -1,12 +1,12 @@
-# VideoDock 2.3.2 포터블
+# VideoDock 2.3.3 포터블
 
 Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면에서 주소를 붙여넣고 저장 형식과 폴더를 고르면 됩니다.
 
-**[VideoDock-2.3.2.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3.2/VideoDock-2.3.2.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.2)
+**[VideoDock-2.3.3.exe 받기](https://github.com/ninilee3050/VideoDock/releases/download/v2.3.3/VideoDock-2.3.3.exe)** · [릴리스와 파일 정보](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.3)
 
 ## 실행하기
 
-**2.2·2.3·2.3.1에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.2.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3.2만 실행하세요.
+**2.2·2.3·2.3.1·2.3.2에서 올릴 때**는 앱을 닫고 기존 `Data`, `Tools`, `Downloads`가 있는 폴더에 `VideoDock-2.3.3.exe`를 넣어 실행하세요. 설정과 기록을 이어서 사용합니다. 이후에는 같은 폴더에서 2.3.3만 실행하세요.
 
 **처음 사용할 때**는 다음 순서로 진행합니다.
 
@@ -28,7 +28,19 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 
 다운로드 권한이 있는 콘텐츠에 사용하세요. 사이트 변경이나 로그인 요구에 따라 일부 주소는 처리되지 않을 수 있습니다.
 
-## 2.3.2에서 달라진 점
+## 2.3.3 자동 오류 리포트
+
+실패하거나 일부만 저장된 작업이 생기면 **오류 리포트** 버튼에서 내용을 확인할 수 있습니다. 따로 켤 필요가 없습니다. 최초 기록 시 EXE 옆에 `Data/Reports/VideoDock-errors.txt`가 생기며 최근 200건을 최신순으로 보관합니다. 자동 전송하지 않습니다.
+
+1. 상단 **오류 리포트**를 누르고 문제가 발생한 시각과 작업을 확인하세요.
+2. 필요한 부분을 선택해 복사하거나 **전체 복사**를 누르세요. 파일로 공유하려면 **폴더 열기**를 누르고 `VideoDock-errors.txt` 한 개를 첨부하세요.
+3. 분석을 요청할 때 어떤 버튼을 눌렀는지, 기대한 결과와 실제 결과가 어떻게 달랐는지도 알려 주세요. 같은 영상으로 재현할 필요가 있으면 공유 가능한 주소를 별도로 알려 주세요.
+
+발생 시각, 작업 단계, 오류 코드, 도구 버전, Windows 빌드, 일부 예외의 앱 코드 위치를 남깁니다. 다운로드 오류에는 사이트 종류와 선택한 형식·화질·자막·구간 등 당시 옵션도 포함됩니다. 예를 들어 `SUBTITLE_HTTP_429`는 자막 요청 제한을 나타냅니다. 영상 주소·ID·제목, 파일 경로, 계정 정보, 작업 상세 원문은 리포트에 저장하지 않습니다.
+
+미리보기 실패와 설정·기록·업데이트 관련 오류도 기록합니다. 성공, 중복 건너뛰기, 직접 취소한 작업은 제외합니다. 앱이 감지하지 못한 화면 이상, 강제 종료, 저장 공간 부족이나 파일 잠금 때는 기록이 남지 않을 수 있습니다. 기록을 지우려면 앱을 닫고 위의 텍스트 파일만 삭제하세요.
+
+## 2.3.2의 다운로드 및 기록 보호
 
 - 영상·음원은 FFprobe로 실제 스트림과 길이를, JPG는 이미지 형식을, SRT는 시간 정보와 자막 내용을 확인합니다. 영상 길이를 벗어난 구간이나 파일 대신 내려온 오류 페이지가 완료로 기록되는 문제를 고쳤습니다.
 - 자막이 손상되거나 삽입에 실패해도 정상 영상은 보존합니다. 재생목록에서 일부 자막·썸네일이 빠지면 누락 사실을 표시합니다. 새 작업의 하단 안내는 이번 실행 결과를 기준으로 갱신합니다.
@@ -65,9 +77,9 @@ Windows 64비트용 영상·음원 다운로드 앱입니다. 한국어 화면�
 
 ```text
 VideoDock/
-├── VideoDock-2.3.2.exe
+├── VideoDock-2.3.3.exe
 ├── Tools/          yt-dlp, Deno, FFmpeg, FFprobe, 라이선스
-├── Data/           settings.json, history.jsonl, 업데이트 정보와 캐시
+├── Data/           settings.json, history.jsonl, Reports, 업데이트 정보와 캐시
 └── Downloads/      기본 저장 위치
 ```
 
@@ -77,27 +89,27 @@ VideoDock/
 - 배포 파일과 저장소에는 개인 설정, 기록, 다운로드한 미디어가 없습니다. 사용하던 폴더를 다른 사람에게 전달할 때는 개인 데이터가 포함되는지 확인하세요.
 - `Data/settings.json.bak`에는 정상 설정 사본을 보관합니다. 기록을 갱신하거나 삭제하면 `Data/history.jsonl.bak`에 변경 전 기록이 남을 수 있습니다. 개인 기록을 완전히 지우려면 앱에서 기록을 비우고 앱을 닫은 다음 해당 백업도 확인하세요.
 - 재시도 시 기존의 빈 파일이나 이번 작업에서 새로 받은 잘못된 파일을 저장 폴더에 `.vd-empty-….bak` 또는 `.vd-invalid-….bak`으로 따로 남길 수 있습니다. 작업의 **상세**에서 경로를 확인하세요.
-- 이전 버전은 [2.3.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.1), [2.3](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3), [2.2](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2), [2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1) 릴리스에 보관되어 있습니다.
+- 이전 버전은 [2.3.2](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.2), [2.3.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3.1), [2.3](https://github.com/ninilee3050/VideoDock/releases/tag/v2.3), [2.2](https://github.com/ninilee3050/VideoDock/releases/tag/v2.2), [2.1](https://github.com/ninilee3050/VideoDock/releases/tag/v2.1) 릴리스에 보관되어 있습니다.
 
 ## 소스에서 다시 빌드하기
 
 Windows x64에서 .NET Framework 4.8의 C# 컴파일러와 WPF를 사용합니다. 소스의 `src/` 폴더에는 C# 코드와 XAML, 아이콘, 번들 목록이 들어 있습니다.
 
-1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3.2 릴리스의 원본 `VideoDock-2.3.2.exe`를 `build.ps1` 옆에 둡니다.
+1. 저장소를 복제하거나 소스 ZIP을 풀고 v2.3.3 릴리스의 원본 `VideoDock-2.3.3.exe`를 `build.ps1` 옆에 둡니다.
 2. 해당 폴더에서 PowerShell로 다음 명령을 실행합니다.
 
 ```powershell
 .\build.ps1
 ```
 
-스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.2.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
+스크립트는 최초 빌드 시 릴리스 EXE와 내장 도구 묶음의 SHA-256을 검증하고 묶음을 추출합니다. 이후 빌드는 검증된 묶음을 재사용합니다. 결과는 `build\VideoDock-2.3.3.exe`에 생성됩니다. 원본을 다른 곳에 두었다면 `-ReleaseExe` 인수로 경로를 지정할 수 있습니다. 재빌드한 파일의 해시는 컴파일 시점 등에 따라 달라질 수 있습니다.
 
 ## 배포 파일 확인
 
-원본 EXE의 SHA-256은 `526DC5B565A95D091A7D0885A273931222A33AF28125ACA1FE72C1D594E60336`입니다.
+원본 EXE의 SHA-256은 `107BA6A067BB6BF9B47FA4A727371A85E458A6D4D41CDB56B2DA67458E4CF1D9`입니다.
 
 ```powershell
-Get-FileHash .\VideoDock-2.3.2.exe -Algorithm SHA256
+Get-FileHash .\VideoDock-2.3.3.exe -Algorithm SHA256
 ```
 
 포함된 yt-dlp, Deno, FFmpeg와 FFprobe의 배포처 및 라이선스는 [출처](notices/Sources.txt)와 [고지 파일](notices/)에서 확인할 수 있습니다.

@@ -45,9 +45,11 @@ public partial class DockApp {
             }
             if(invalid!=0)startupNotes.Add("읽지 못한 기록 "+invalid+"줄을 원본 그대로 보관했습니다.");
             if(unresolved!=0)startupNotes.Add("경로를 확인할 수 없는 기록 "+unresolved+"건이 있습니다. 포터블 폴더 경로를 짧게 바꿔 보세요.");
+            if(invalid+unresolved>0)reports.Write("기록 읽기","HISTORY_PARTIAL",
+                counters:"읽기 오류 "+invalid+"줄 · 경로 확인 필요 "+unresolved+"건",outcome:"일부 확인 필요");
             historyRows=rows;historyBytes=bytes;
             foreach(var row in rows.AsEnumerable().Reverse())if(row.Item!=null)records.Add(row.Item);
-        }catch(Exception e){startupNotes.Add("기록 읽기 실패  "+e.Message);}
+        }catch(Exception e){reports.Write("기록 읽기","HISTORY_READ",e);startupNotes.Add("기록 읽기 실패  "+e.Message);}
     }
 
     // Match an individual retry by path or by source and profile. A playlist
@@ -124,6 +126,7 @@ public partial class DockApp {
             FilterRecords();
             return true;
         }catch(Exception e){
+            reports.Write("기록 저장",updates!=null?"HISTORY_WRITE":remove==null?"HISTORY_CLEAR":"HISTORY_DELETE",e);
             Status("기록 저장 오류  "+e.Message,true);
             return false;
         }

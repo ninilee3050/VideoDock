@@ -45,6 +45,8 @@ class Job : INotifyPropertyChanged {
     public bool Indeterminate{get;set;}
     public string State="대기";
     public bool Partial,SubtitleLimited;
+    public string Signal;
+    public int Attempts,Concurrency;
     public int Batch;
     public DateTime StartedUtc;
     public string Badge{get{return Running && !Indeterminate ? Value.ToString("0")+"%" : State=="완료" && Partial?"일부 저장":State;}}
@@ -63,7 +65,7 @@ class Job : INotifyPropertyChanged {
     public void Change(){if(PropertyChanged!=null)PropertyChanged(this,new PropertyChangedEventArgs(""));}
     public void Note(string s){if(Log.Count>500)Log.RemoveRange(0,100);Log.Add(s);}
     public void Reset(){
-        StartedUtc=DateTime.UtcNow;
+        StartedUtc=DateTime.UtcNow;Signal=null;Attempts++;
         State="진행 중";Info="영상 정보 확인 중…";Indeterminate=true;Value=0;Current=null;Result=null;
         Stopping=Error=Partial=SubtitleLimited=false;index="";Items.Clear();Log.Clear();Change();
     }
@@ -101,6 +103,7 @@ class Job : INotifyPropertyChanged {
             Change();return;
         }
         Note(line);
+        if(Signal==null || line.StartsWith("ERROR:"))Signal=ErrorReports.Signal(line)??Signal;
         if(SubtitleLimit(line))SubtitleLimited=true;
         if(line.StartsWith("ERROR:"))Error=true;
         if(line.StartsWith("ITEM|")){
@@ -211,11 +214,12 @@ public partial class DockApp {
     }
     void AddJobs(bool start){
         if(!ready){if(!preparing)Prepare();return;}
+        Options o=null;
         try{
             var links=Links();
             int added=0,skips=0;
             if(links.Length>0){
-                Options o=ReadOptions(true);
+                o=ReadOptions(true);
                 for(int i=0;i<links.Length;i++){
                     string problem=Download.Check(links[i],o);
                     if(problem!=null){Status((i+1)+"번째 주소  ·  "+problem,true);return;}
@@ -243,7 +247,10 @@ public partial class DockApp {
             else if(!start || !jobs.Any(j=>j.State=="대기")){Status("주소를 한 줄에 하나씩 입력하세요.",true);Box("Url").Focus();return;}
             if(start && !started){batch++;started=true;}
             Pump();
-        }catch(Exception e){Status(e.Message,true);}
+        }catch(Exception e){
+            if(o!=null)reports.Write("대기열 추가","QUEUE_ADD",e,options:o);
+            Status(e.Message,true);
+        }
     }
     void Pump(){
         if(!started || pumping || closing || updating || !ready)return;
@@ -297,7 +304,12 @@ public partial class DockApp {
     }
     async void Run(Job j){
         j.Reset();
+        j.Concurrency=Combo("Threads").SelectedIndex+1;
         string archive=null;
+        string step="다운로드 준비";
+        int? exitCode=null;
+        ResultSet result=null;
+        Exception exception=null;
         try{
             Options o=j.O;
             PrepareRetry(j);
@@ -309,16 +321,19 @@ public partial class DockApp {
                 File.WriteAllLines(archive,ids,new UTF8Encoding(false));
                 args="--download-archive \""+archive+"\" "+args;
             }
-            int code;
+            step="다운로드";
             using(var p=Tool(args)){
-                j.Process=p;code=await Execute(p,j.Line);j.Process=null;
+                j.Process=p;exitCode=await Execute(p,j.Line);j.Process=null;
             }
-            if(code!=0 && code!=101 && !j.Stopping)j.Error=true;
+            if(exitCode!=0 && exitCode!=101 && !j.Stopping)j.Error=true;
             j.State="마무리";j.Info="저장된 파일 확인 중…";j.Indeterminate=true;j.Change();
-            var result=await Task.Run(()=>InspectOutputs(j,engine.Dir,tag));
+            step="저장 결과 검사";
+            result=await Task.Run(()=>InspectOutputs(j,engine.Dir,tag));
             FinishJob(j,result);
-        }catch(Exception e){j.Note(e.Message);j.State=j.Stopping?"중지":"실패";j.Info=e.Message;}
+        }catch(Exception e){exception=e;j.Note(e.Message);j.State=j.Stopping?"중지":"실패";j.Info=e.Message;}
         finally{
+            if(!j.Stopping && (j.State=="실패" || j.Partial))
+                ReportAttempt(j,result,step,exitCode,exception);
             if(archive!=null)try{File.Delete(archive);}catch{}
             j.Process=null;j.Change();Refresh();
             if(closing){if(Running==0)W.Close();}

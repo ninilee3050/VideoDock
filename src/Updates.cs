@@ -12,7 +12,7 @@ public partial class DockApp {
     static readonly Dictionary<string,string> Suffix=new Dictionary<string,string>{
         {"yt-dlp","Yt"},{"deno","Deno"},{"ffmpeg","Ffmpeg"},{"ffprobe","Ffprobe"}};
     readonly Dictionary<string,Package> available=new Dictionary<string,Package>();
-    readonly Dictionary<string,string> errors=new Dictionary<string,string>();
+    readonly Dictionary<string,Exception> errors=new Dictionary<string,Exception>();
     bool checking,syncChannel;
     bool Nightly{get{return Combo("Channel").SelectedIndex==1;}}
     bool CurrentNightly{get{return engine.Version.Split('.').Length==4;}}
@@ -72,7 +72,7 @@ public partial class DockApp {
         bool enabled=!checking && !updating && !engine.Blocked;
         int count=0;
         foreach(string id in Engine.Ids){
-            string group=Engine.Group(id),s=Suffix[id];Package p;string error;
+            string group=Engine.Group(id),s=Suffix[id];Package p;Exception error;
             bool known=available.TryGetValue(group,out p),failed=errors.TryGetValue(group,out error);
             bool change=known && Needs(id);
             if(change)count++;
@@ -83,7 +83,7 @@ public partial class DockApp {
             var label=Txt("State"+s);
             label.Text=checking?"확인 중":failed?"확인 실패":!known?"미확인":switchChannel?"채널 변경":change?"새 버전":p.Version==engine.Versions[id]?"최신":"설치판 우선";
             label.Foreground=checking?Brushes.SlateGray:failed?Brushes.Firebrick:change?(Brush)W.FindResource("blue"):known?Brushes.SeaGreen:Brushes.SlateGray;
-            label.ToolTip=failed?error:null;
+            label.ToolTip=failed?error.Message:null;
             var button=Btn("Apply"+s);
             button.Content=switchChannel?"채널 변경":pair?"함께 설치":"업데이트";
             button.IsEnabled=enabled && (!known || change || (pair && (Needs("ffmpeg")||Needs("ffprobe"))));
@@ -113,13 +113,13 @@ public partial class DockApp {
         if(match.Success)bar.Value=Double.Parse(match.Groups[1].Value);
     }
     class Lookup {
-        public string Group,Error; public Package Value;
+        public string Group; public Exception Error; public Package Value;
     }
     async Task LookupVersions(string[] groups){
         bool nightly=Nightly;
         var checks=groups.Select(g=>Task.Run(()=>{
             try{return new Lookup{Group=g,Value=Releases.Latest(g,nightly)};}
-            catch(Exception ex){return new Lookup{Group=g,Error=ex.Message};}
+            catch(Exception ex){return new Lookup{Group=g,Error=ex};}
         })).ToArray();
         var result=await Task.WhenAll(checks);
         foreach(var item in result){
@@ -133,9 +133,13 @@ public partial class DockApp {
         try{
             await LookupVersions(Groups);
             int count=Engine.Ids.Count(Needs);
-            if(errors.Count>0)Report("일부 도구 확인 실패  ·  "+errors.Values.First(),true);
+            if(errors.Count>0){
+                reports.Write("도구 버전 확인","VERSION_LOOKUP",errors.Values.First(),
+                    counters:"실패한 항목  "+String.Join(", ",Engine.Ids.Where(id=>errors.ContainsKey(Engine.Group(id)))));
+                Report("일부 도구 확인 실패  ·  "+errors.Values.First().Message,true);
+            }
             else Report(count==0?"모든 도구가 최신 상태입니다.":"업데이트 가능한 도구가 "+count+"개 있습니다. 원하는 항목이나 전체 업데이트를 선택하세요.");
-        }catch(Exception ex){Report(ex.Message,true);}
+        }catch(Exception ex){reports.Write("도구 버전 확인","VERSION_LOOKUP",ex);Report(ex.Message,true);}
         finally{
             checking=false;
             if(!Find<Grid>("Overlay").IsVisible && CurrentNightly!=Nightly)SyncChannel();
@@ -159,7 +163,7 @@ public partial class DockApp {
             var groups=requested.Select(Engine.Group).Distinct().ToArray();
             Report("설치할 공식 배포 버전과 SHA-256 확인 중…");
             await LookupVersions(groups);
-            foreach(var group in groups)if(errors.ContainsKey(group))throw new InvalidOperationException(errors[group]+" 변경된 파일이 없습니다.");
+            foreach(var group in groups)if(errors.ContainsKey(group))throw new InvalidOperationException(errors[group].Message+" 변경된 파일이 없습니다.",errors[group]);
             var ids=requested.Where(Needs).ToArray();
             if(ids.Length==0){Report("선택한 도구는 이미 최신 상태입니다.");return;}
             var packages=groups.Select(g=>available[g]).ToArray();
@@ -167,7 +171,11 @@ public partial class DockApp {
             await Task.Run(()=>engine.Update(ids,packages,keep,report));
             RefreshVersion();
             Report(String.Join(", ",ids)+" 업데이트 및 실행 검사 완료.");
-        }catch(Exception ex){Report(ex.Message,true);}
+        }catch(Exception ex){
+            reports.Write(restore?"도구 복구":"도구 업데이트",restore?"TOOLS_RESTORE":"TOOLS_UPDATE",ex,
+                counters:restore?null:"선택  "+(id??"전체")+" · "+(Nightly?"Nightly":"Stable")+" · FFmpeg 묶음 "+(On("Pair")?"켬":"끔"));
+            Report(ex.Message,true);
+        }
         finally{
             updating=false;Paint();
             if(engine.Blocked){

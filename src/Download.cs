@@ -62,7 +62,7 @@ public static class Download
 
     static readonly string[] Audio = {"", "", "mp3", "wav", "flac", "m4a"};
 
-    static int Seconds(string value)
+    internal static int Seconds(string value)
     {
         var m = Regex.Match((value ?? "").Trim(), @"^(?:([0-9]{1,4}):)?([0-9]{1,4}):([0-5][0-9])$");
         if (!m.Success) return -1;
