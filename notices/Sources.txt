@@ -1,0 +1,8 @@
+VideoDock uses the following independent programs as distributed by their publishers:
+yt-dlp 2026.12.12 https://github.com/yt-dlp/yt-dlp/releases/tag/2026.12.12
+Source and licenses: https://github.com/yt-dlp/yt-dlp/tree/2026.12.12
+Optional updates: https://github.com/yt-dlp/yt-dlp-nightly-builds/releases
+Deno 2.9.10 https://github.com/denoland/deno/tree/v2.9.10
+FFmpeg 9.1 essentials https://github.com/GyanD/codexffmpeg/releases/tag/9.1
+FFmpeg source: https://github.com/FFmpeg/FFmpeg/tree/74e4393595
+See FFmpeg-README.txt for build details and the accompanying license files.
